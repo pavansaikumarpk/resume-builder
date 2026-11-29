@@ -1,10 +1,9 @@
 import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, FileText, Menu, X, BriefcaseBusiness } from 'lucide-react';
 
 export const LandingPage = () => {
-  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = React.useState(false);
 
   return (
@@ -46,11 +45,11 @@ export const LandingPage = () => {
               <motion.div initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.45 }}>
                 <p className="text-[11px] font-bold tracking-[0.18em] text-blue-600 mb-5">BUILD YOUR RESUME FASTER</p>
                 <h1 className="text-[45px] sm:text-6xl lg:text-[64px] font-bold tracking-[-0.045em] leading-[1.04] text-slate-950">
-                  Paste the job description.<br /><span className="text-blue-600">Get your resume in a minute.</span>
+                  Tailor your resume.<br /><span className="text-blue-600">Apply with confidence.</span>
                 </h1>
-                <p className="mt-6 max-w-xl text-[17px] leading-8 text-slate-600">Start with the job you want. Add your experience once, tailor it to the role, and download a clean resume ready to apply.</p>
+                <p className="mt-6 max-w-xl text-[17px] leading-8 text-slate-600">Build an ATS-friendly resume for your next internship or job. Add your experience, paste the job description, review AI suggestions, and download your PDF.</p>
                 <div className="mt-8">
-                  <button onClick={() => navigate('/signup')} className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-all shadow-[0_8px_24px_rgba(37,99,235,0.22)] hover:-translate-y-0.5">Build my resume <ArrowRight size={18} /></button>
+                  <Link to="/signup" className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-all shadow-[0_8px_24px_rgba(37,99,235,0.22)] hover:-translate-y-0.5">Build my resume <ArrowRight size={18} /></Link>
                 </div>
                 <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-slate-500">
                   <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> ATS-friendly</span>
@@ -71,6 +70,26 @@ export const LandingPage = () => {
                 <motion.div animate={{ y: [0, -5, 0] }} transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }} className="absolute -bottom-7 -left-7 hidden sm:block bg-white border border-blue-100 rounded-xl shadow-lg p-3 w-52"><div className="flex items-center gap-3"><div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600"><FileText size={17} /></div><div><p className="text-[11px] font-semibold text-slate-800">Your resume</p><p className="text-[10px] text-slate-400">Ready to download</p></div></div></motion.div>
               </motion.div>
             </div>
+          </div>
+        </section>
+        <section aria-labelledby="how-it-works" className="border-t border-blue-100 bg-white">
+          <div className="max-w-6xl mx-auto px-5 py-14 lg:py-20">
+            <h2 id="how-it-works" className="text-3xl font-bold tracking-tight text-slate-950">How haveResume works</h2>
+            <p className="mt-3 text-slate-600">A simpler way to prepare resumes for different job descriptions, without starting over each time.</p>
+            <ol className="mt-8 grid gap-6 md:grid-cols-3">
+              {[
+                ['Add your experience', 'Build a resume with your education, skills, projects and work experience.'],
+                ['Tailor to the role', 'Paste a job description and review AI suggestions. Keep only changes that accurately reflect your experience.'],
+                ['Download your PDF', 'Choose a clean resume template, review the finished document and export it.'],
+              ].map(([title, description], index) => (
+                <li key={title} className="rounded-xl border border-blue-100 bg-slate-50 p-6">
+                  <span className="text-sm font-semibold text-blue-600">Step {index + 1}</span>
+                  <h3 className="mt-2 text-lg font-semibold text-slate-950">{title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
+                </li>
+              ))}
+            </ol>
+            <Link to="/signup" className="mt-8 inline-flex items-center gap-2 font-semibold text-blue-700 hover:text-blue-900">Start building your resume <ArrowRight size={17} /></Link>
           </div>
         </section>
       </main>

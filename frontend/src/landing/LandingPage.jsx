@@ -92,6 +92,13 @@ export const LandingPage = () => {
             <Link to="/signup" className="mt-8 inline-flex items-center gap-2 font-semibold text-blue-700 hover:text-blue-900">Start building your resume <ArrowRight size={17} /></Link>
           </div>
         </section>
+        <section aria-labelledby="student-guide" className="border-t border-blue-100 bg-[#f7faff]">
+          <div className="max-w-6xl mx-auto px-5 py-12">
+            <h2 id="student-guide" className="text-2xl font-bold tracking-tight text-slate-950">Applying for your first job or internship?</h2>
+            <p className="mt-3 max-w-2xl text-slate-600 leading-7">Learn how to structure a student resume, describe your projects and tailor your experience to the role without inventing qualifications.</p>
+            <a href="/student-resume-guide.html" className="mt-5 inline-flex items-center gap-2 font-semibold text-blue-700 hover:text-blue-900">Read the student resume guide <ArrowRight size={17} /></a>
+          </div>
+        </section>
       </main>
 
       <footer className="border-t border-blue-100 bg-white"><div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-400"><span>© {new Date().getFullYear()} haveResume.</span><Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link></div></footer>

@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /dashboard
+Disallow: /workspace/
+Disallow: /templates
+Disallow: /login
+Disallow: /signup
+
+Sitemap: https://haveresume.com/sitemap.xml

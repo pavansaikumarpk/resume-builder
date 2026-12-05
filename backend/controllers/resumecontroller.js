@@ -3,15 +3,18 @@
 
 const Resume = require('../models/resumeModel.js');
 const crypto = require('crypto');
+const mongoose = require('mongoose');
+const { validateResumeObject, publicResumeDTO } = require('../utils/resumeSafety');
+const validId = (id) => mongoose.isObjectIdOrHexString(id);
+const validTemplate = (v) => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(v);
 
 const getResumeBySlug = async (req, res) => {
     try {
-        const resume = await Resume.findOne({ slug: req.params.slug, isPublic: true });
+        if (!/^[a-z0-9-]{1,180}$/.test(req.params.slug)) return res.status(404).json({message:'Resume not found'});
+        const resume = await Resume.findOneAndUpdate({ slug: req.params.slug, isPublic: true }, { $inc: { views: 1 } }, { timestamps: false, new: true }).select('title slug resumeData').lean();
         
         if (resume) {
-            resume.views = (resume.views || 0) + 1;
-            await resume.save();
-            res.status(200).json(resume);
+            res.status(200).json(publicResumeDTO(resume));
         } else {
             res.status(404).json({ message: 'Resume not found or is private' });
         }
@@ -22,7 +25,7 @@ const getResumeBySlug = async (req, res) => {
 
 const getMyResumes = async (req, res) => {
     try {
-        const resumes = await Resume.find({ user: req.user._id }).select('-resumeData');
+        const resumes = await Resume.find({ user: req.user._id }).select('-resumeData').sort({updatedAt:-1}).lean();
         res.status(200).json(resumes);
     } catch (error) {
         res.status(500).json({ message: 'Server error while fetching resumes.' });
@@ -31,7 +34,8 @@ const getMyResumes = async (req, res) => {
 
 const getResumeById = async (req, res) => {
     try {
-        const resume = await Resume.findById(req.params.id);
+        if (!validId(req.params.id)) return res.status(404).json({message:'Resume not found'});
+        const resume = await Resume.findOne({ _id: req.params.id, user: req.user._id });
         if (resume && resume.user.toString() === req.user._id.toString()) {
             res.status(200).json(resume);
         } else {
@@ -45,16 +49,17 @@ const getResumeById = async (req, res) => {
 const createResume = async (req, res) => {
     try {
         const { templateName, resumeData, title } = req.body;
-        const safeResumeData = resumeData || {};
+        const safeResumeData = resumeData ?? {};
+        if (!validateResumeObject(safeResumeData) || (templateName !== undefined && !validTemplate(templateName)) || (title !== undefined && typeof title !== 'string')) return res.status(400).json({message:'Invalid resume data.'});
         
         const name = safeResumeData.personalDetails?.name || safeResumeData.personalInfo?.firstName || 'resume';
-        const baseSlug = name.toLowerCase().replace(/[^a-z0-9]/g, '-');
-        const uniqueID = crypto.randomBytes(3).toString('hex');
+        const baseSlug = (typeof name === 'string' ? name : 'resume').toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0,100) || 'resume';
+        const uniqueID = crypto.randomBytes(8).toString('hex');
         const slug = `${baseSlug}-${uniqueID}`;
 
         const resume = new Resume({
             user: req.user._id,
-            title: title || 'Untitled Resume',
+            title: (title || '').trim().slice(0,120) || 'Untitled Resume',
             templateName: templateName || 'jakes-resume',
             resumeData: safeResumeData,
             slug, 
@@ -64,15 +69,17 @@ const createResume = async (req, res) => {
         const createdResume = await resume.save();
         res.status(201).json(createdResume);
     } catch (error) {
-        console.error("Create Resume Error:", error);
-        res.status(400).json({ message: 'Error creating resume.', error: error.message });
+        console.error('Create resume failed:', error.code || error.name);
+        res.status(400).json({ message: 'Error creating resume.' });
     }
 };
 
 const updateResume = async (req, res) => {
     try {
         const { resumeData, templateName, isPublic, slug, title, documentStyle } = req.body;
-        const resume = await Resume.findById(req.params.id);
+        if ((resumeData !== undefined && !validateResumeObject(resumeData)) || (documentStyle !== undefined && !validateResumeObject(documentStyle)) || (templateName !== undefined && !validTemplate(templateName)) || (isPublic !== undefined && typeof isPublic !== 'boolean') || (slug !== undefined && (typeof slug !== 'string' || !/^[a-z0-9-]{1,180}$/i.test(slug))) || (title !== undefined && typeof title !== 'string')) return res.status(400).json({message:'Invalid resume update.'});
+        if (!validId(req.params.id)) return res.status(404).json({message:'Resume not found'});
+        const resume = await Resume.findOne({ _id: req.params.id, user: req.user._id });
 
         if (resume && resume.user.toString() === req.user._id.toString()) {
             
@@ -100,14 +107,15 @@ const updateResume = async (req, res) => {
             res.status(404).json({ message: 'Resume not found' });
         }
     } catch (error) {
-        console.error("Update Resume Error:", error);
+        console.error('Update resume failed:', error.code || error.name);
         res.status(400).json({ message: 'Error updating resume.' });
     }
 };
 
 const deleteResume = async (req, res) => {
     try {
-        const resume = await Resume.findById(req.params.id);
+        if (!validId(req.params.id)) return res.status(404).json({message:'Resume not found'});
+        const resume = await Resume.findOne({ _id: req.params.id, user: req.user._id });
         if (resume && resume.user.toString() === req.user._id.toString()) {
             await resume.deleteOne();
             res.status(200).json({ message: 'Resume removed' });

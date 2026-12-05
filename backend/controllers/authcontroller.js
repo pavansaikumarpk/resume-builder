@@ -1,6 +1,5 @@
 const User = require('../models/usermodel');
 const jwt = require('jsonwebtoken');
-const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
 
 let googleClient;
@@ -18,7 +17,7 @@ const generateToken = (id) => {
 };
 
 const isValidEmail = (email) => {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 };
 
 const registerUser = async (req, res) => {
@@ -71,7 +70,7 @@ const loginUser = async (req, res) => {
     const email = typeof req.body.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body.password === 'string' ? req.body.password : '';
 
-    if (!email || !password) {
+    if (!isValidEmail(email) || !password) {
         return res.status(400).json({ message: 'Email and password are required.' });
     }
 
@@ -98,7 +97,7 @@ const googleAuth = async (req, res) => {
     try {
         const { token } = req.body;
 
-        if (!token) {
+        if (typeof token !== 'string' || !token || token.length > 12000) {
             return res.status(400).json({ message: 'Google credential is missing.' });
         }
 
@@ -115,24 +114,31 @@ const googleAuth = async (req, res) => {
 
         const payload = ticket.getPayload();
         const email = payload?.email?.trim().toLowerCase();
-        const name = payload?.name?.trim() || email?.split('@')[0] || 'Google User';
+        const subject = payload?.sub;
+        const name = (payload?.name?.trim() || email?.split('@')[0] || 'Google User').slice(0,80);
 
-        if (!email || payload?.email_verified !== true) {
+        if (!email || !isValidEmail(email) || typeof subject !== 'string' || !subject || payload?.email_verified !== true) {
             return res.status(401).json({ message: 'Google account email could not be verified.' });
         }
 
-        let user = await User.findOne({ email });
-
+        let user = await User.findOne({ googleSubject: subject });
         if (!user) {
-            // Google users do not use a local password. Generate an unusable random value
-            // so the password field can still satisfy the database model.
-            const randomPassword = `${crypto.randomBytes(32).toString('hex')}A1!`;
-            user = await User.create({
-                username: name,
-                email,
-                password: randomPassword,
-                authProvider: 'google',
-            });
+            const existing = await User.findOne({ email }).select('+googleSubject');
+            if (existing) {
+                // Do not silently link local accounts or reassign another Google identity.
+                const authoritativeEmail = email.endsWith('@gmail.com') || Boolean(payload.hd);
+                if (existing.authProvider !== 'google' || existing.googleSubject || !authoritativeEmail) {
+                    return res.status(409).json({message:'Use your original sign-in method. Contact support if you cannot access your account.'});
+                }
+                // Existing Google accounts predate subject storage; bind once using a verified authoritative email.
+                user = await User.findOneAndUpdate(
+                    {_id:existing._id,authProvider:'google',googleSubject:{$exists:false}},
+                    {$set:{googleSubject:subject}}, {new:true}
+                );
+                if (!user) return res.status(409).json({message:'Sign-in conflict. Please try again.'});
+            } else {
+                user = await User.create({username:name.length>=2?name:'Google User',email,googleSubject:subject,authProvider:'google'});
+            }
         }
 
         return res.status(200).json({
@@ -142,6 +148,7 @@ const googleAuth = async (req, res) => {
             token: generateToken(user._id),
         });
     } catch (error) {
+        if (error.code === 11000) return res.status(409).json({message:'Sign-in conflict. Please try again.'});
         console.error('Google Authentication Error:', error.code || error.name);
         return res.status(401).json({ message: 'Google authentication failed.' });
     }

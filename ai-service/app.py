@@ -18,7 +18,7 @@ MAX_BODY=512*1024
 async def lifespan(app):
     if len(os.getenv("AI_SERVICE_TOKEN",""))<32 or not os.getenv("GROQ_API_KEY"):
         raise RuntimeError("Configure AI_SERVICE_TOKEN (32+ characters) and GROQ_API_KEY.")
-    async with httpx.AsyncClient(timeout=httpx.Timeout(25,connect=5),limits=httpx.Limits(max_connections=12,max_keepalive_connections=8),follow_redirects=False) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(25,connect=5),limits=httpx.Limits(max_connections=12,max_keepalive_connections=8),follow_redirects=False,trust_env=False) as client:
         app.state.client=client
         app.state.limit=asyncio.Semaphore(8)
         app.state.requests=asyncio.Semaphore(4)
@@ -38,15 +38,18 @@ async def execute(operation:str,request:Request):
     if operation not in {"tailor","bullet","skills","import"}:
         return JSONResponse({"error":"Unknown operation"},404)
     raw=bytearray()
-    async for chunk in request.stream():
-        raw.extend(chunk)
-        if len(raw)>MAX_BODY:
-            return JSONResponse({"error":"Request too large"},413)
     try:
+        async with asyncio.timeout(10):
+            async for chunk in request.stream():
+                if len(raw)+len(chunk)>MAX_BODY:
+                    return JSONResponse({"error":"Request too large"},413)
+                raw.extend(chunk)
         body=json.loads(raw)
         if not isinstance(body,dict):
             raise ValueError()
-    except (ValueError,UnicodeError):
+    except TimeoutError:
+        return JSONResponse({"error":"Request timed out"},408)
+    except (ValueError,UnicodeError,RecursionError):
         return JSONResponse({"error":"Invalid request"},400)
     usage=[]
     async def call(system,prompt,max_tokens):

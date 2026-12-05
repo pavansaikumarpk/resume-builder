@@ -12,7 +12,7 @@ async function invoke(operation, body, userId) {
   }
   const response = await client.post(url.href.replace(/\/+$/, '') + '/v1/' + operation, body, { headers: { 'X-AI-Service-Token': secret, 'Content-Type': 'application/json' } });
   const usage = Array.isArray(response.data?.usage) ? response.data.usage.slice(0,100) : [];
-  await Promise.allSettled(usage.filter(x => x && ['openai/gpt-oss-120b','openai/gpt-oss-20b'].includes(x.model) && x.usage).map(x => recordAIUsage({ userId, usage:x.usage, model:x.model })));
+  void Promise.allSettled(usage.filter(x => x && ['openai/gpt-oss-120b','openai/gpt-oss-20b'].includes(x.model) && x.usage).map(x => recordAIUsage({ userId, usage:x.usage, model:x.model })));
   if (response.status !== 200 || !response.data?.data || typeof response.data.data !== 'object') {
     const error = new Error('AI review could not be completed. Please retry. No resume content was changed.');
     error.status = [400,413,429,502,503,504].includes(response.status) ? response.status : 502;

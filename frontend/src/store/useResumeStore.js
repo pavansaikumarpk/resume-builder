@@ -82,6 +82,8 @@ export const useResumeStore = create((set, get) => ({
   },
 
   importResumeFromPdf: async (file) => {
+    if (get().isImporting || !get().activeResume) return;
+    const sourceResume = get().activeResume;
     set({ isImporting: true });
     try {
       const formData = new FormData();
@@ -146,6 +148,10 @@ export const useResumeStore = create((set, get) => ({
         ...(imported.importedText ? { importedText: imported.importedText } : {}),
         ...(imported.importSource ? { importSource: imported.importSource } : {})
       };
+      if (get().activeResume?._id !== sourceResume._id || get().activeResume?.resumeData !== sourceResume.resumeData) {
+        alert('The resume changed while importing. Reopen the intended resume and try again.');
+        return;
+      }
       get().updateResumeData(freshResumeData);
       if (data.warning) alert(data.warning);
     } catch (err) {
@@ -170,7 +176,7 @@ export const useResumeStore = create((set, get) => ({
       return false;
     }
 
-    set({ activeResume: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
+    set({ activeResume: null, generatedBullets: null, generatedCoverLetter: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
     try {
       const { data } = await api.get(`/resume/${id}`);
       if (requestSequence !== activeResumeRequestSequence) return false;
@@ -339,14 +345,14 @@ export const useResumeStore = create((set, get) => ({
 
     operation.version += 1;
     operation.dirty = true;
-    operation.payload = { ...activeResume, documentStyle: { ...documentStyle } };
+    operation.payload = { resumeData: activeResume.resumeData, templateName: activeResume.templateName, title: activeResume.title, documentStyle: { ...documentStyle } };
     if (operation.timer) clearTimeout(operation.timer);
     operation.timer = setTimeout(() => flushResumeSave(resumeId, get, set), 1500);
   },
   organizeSkillsAi: async (jdText) => {
     const { activeResume, updateResumeData } = get();
     const currentSkills = activeResume?.resumeData?.skills || [];
-    if (!currentSkills.length) return;
+    if (!currentSkills.length || get().isTailoring) return;
 
     set({ isTailoring: true }); 
     try {
@@ -356,7 +362,7 @@ export const useResumeStore = create((set, get) => ({
       });
       
       const latestResume = get().activeResume;
-      if (data.success && data.skills && latestResume?._id === activeResume?._id) {
+      if (data.success && data.skills && latestResume?._id === activeResume?._id && latestResume?.resumeData?.skills === currentSkills) {
         updateResumeData({ ...latestResume.resumeData, skills: data.skills });
       }
     } catch (err) {
@@ -369,6 +375,7 @@ export const useResumeStore = create((set, get) => ({
   generateBulletOptions: async (jdText, tone = 'impact') => {
     const { activeResume } = get();
     if (!activeResume?.resumeData) throw new Error('Load a resume before tailoring it.');
+    if (get().isTailoring) return false;
     set({ isTailoring: true, generatedBullets: null });
     try {
       const response = await api.post('/ai/tailor-resume', {
@@ -376,6 +383,9 @@ export const useResumeStore = create((set, get) => ({
         jobDescription: jdText,
         tone
       });
+      if (get().activeResume?._id !== activeResume._id || get().activeResume?.resumeData !== activeResume.resumeData) {
+        throw new Error('The resume changed during analysis. Run the review again for the current version.');
+      }
       const data = response.data;
       if (!data?.success || !data?.tailoredData) {
         throw new Error(data?.error || 'The AI returned an invalid tailoring response.');

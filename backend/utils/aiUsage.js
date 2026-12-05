@@ -9,10 +9,10 @@ const recordAIUsage = async ({ userId, usage, model }) => {
   const outputTokens = Number(usage.completion_tokens ?? usage.output_tokens ?? 0);
   const totalTokens = Number(usage.total_tokens ?? (inputTokens + outputTokens));
 
-  if (!Number.isFinite(totalTokens) || totalTokens < 0) return;
+  if (![inputTokens, outputTokens, totalTokens].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10000000)) return;
 
   const date = getUtcDateKey();
-  const modelKey = model || 'unknown';
+  const modelKey = (typeof model === 'string' && /^[a-zA-Z0-9_.\/-]{1,120}$/.test(model) ? model : 'unknown').replace(/\./g, '%2E');
 
   await AIUsage.findOneAndUpdate(
     { userId, date },

@@ -91,7 +91,7 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
         if (attempt === retries) {
           console.warn(`Groq model ${modelName} failed; moving to the next configured model.`, {
             status,
-            message: error.message
+            message: 'Provider request failed'
           });
           break;
         }
@@ -594,10 +594,10 @@ const magicTailor = async (req, res) => {
       reviewedTextSectionCount: sectionReviews.length, reviewedPointCount, atsScore: null
     });
   } catch (error) {
-    console.error("JD tailoring failure:", error);
+    console.error("JD tailoring failure:", error.response?.status || error.code || error.name);
     return res.status(500).json({
       success: false,
-      error: "The full resume review could not be completed. " + (error.message || "AI review failed.") + " No resume content was changed."
+      error: "The full resume review could not be completed. Please retry. No resume content was changed."
     });
   }
 };

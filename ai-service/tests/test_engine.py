@@ -179,3 +179,17 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         r=await dispatch(low,"tailor",{"jobDescription":JD,"resumeData":{"summary":"Developer","experience":[{"description":["Built Python scripts"]}],"skills":[{"category":"Languages","items":["Python"]}]}})
         self.assertEqual(r["bulletActions"][0]["bullets"][0]["qualityStatus"],"withheld")
         self.assertEqual(r["changedBulletCount"],0)
+
+
+    async def test_high_impact_required_addition_is_prioritized(self):
+        r=await dispatch(result_mock(),"tailor",{"jobDescription":JD,"resumeData":{"summary":"Developer","projects":[{"description":["Built REST APIs"],"additionalEvidence":["Tested Python scripts with fixtures"]}]}})
+        self.assertEqual(r["bulletActions"][0]["additions"][0]["priority"],"high")
+
+    async def test_unavailable_fit_assessment_does_not_drop_point_review(self):
+        base=result_mock()
+        async def mock(system,prompt,tokens):
+            if tokens==3000: return {"assessments":[]}
+            return await base(system,prompt,tokens)
+        r=await dispatch(mock,"tailor",{"jobDescription":JD,"resumeData":{"summary":"Python developer"}})
+        self.assertEqual(r["reviewedPointCount"],1)
+        self.assertFalse(r["quality"]["fitAssessmentAvailable"])

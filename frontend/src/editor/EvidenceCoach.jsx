@@ -28,7 +28,7 @@ export function EvidenceCoach({requirement,jd,onClose}){
       if(controller.signal.aborted)return;
       if(!data?.success||!Array.isArray(data.options))throw Error('Invalid draft');
       const variants=[...new Set(data.options.filter(v=>typeof v==='string'&&v.trim()))].slice(0,3);
-      setOptions([fact.trim(),...variants.filter(v=>v!==fact.trim())]);setChoice(variants[0]||fact.trim());
+      setOptions([fact.trim(),...variants.filter(v=>v!==fact.trim())]);setChoice(fact.trim());
     }catch(e){if(!controller.signal.aborted)setError('Draft unavailable. Your resume is unchanged.');}
     finally{if(!controller.signal.aborted)setLoading(false);}
   };

@@ -8,6 +8,7 @@ import asyncio
 import re
 import unicodedata
 from collections import Counter
+import httpx
 
 from engine import InvalidReview, arr, obj, txt, dump
 
@@ -274,7 +275,7 @@ async def assess_requirements(call,requirements,context,jd):
                     status="listed";reason="The requirement is mentioned, but no specific task is established."
                 result[r["id"]]={"status":status,"reason":reason[:260],"evidence":links if status!="unclear" else []}
             return result
-        except (InvalidReview,ValueError,KeyError,TypeError):
+        except (InvalidReview,ValueError,KeyError,TypeError,httpx.HTTPError):
             if attempt:return {}
     return {}
 
@@ -415,10 +416,10 @@ async def tailor(call,body):
             if any(duplicate(c["text"],x) for x in all_originals+accepted):
                 rejected_additions+=1;continue
             accepted.append(c["text"])
-            adds.setdefault(c["group"],[]).append({k:c[k] for k in ("text","reason","requirementIds","source")})
+            adds.setdefault(c["group"],[]).append({**{k:c[k] for k in ("text","reason","requirementIds","source")},"priority":priority("add",c["requirementIds"],requirements,v["impact"]),"verificationReason":txt(v["reason"])[:260]})
         elif skill_key(c["text"]) not in skill_names:
             skill_names.append(skill_key(c["text"]))
-            skill_adds.append({"category":c["category"],"name":c["text"],"reason":c["reason"],"requirementIds":c["requirementIds"],"evidence":c["source"]})
+            skill_adds.append({"category":c["category"],"name":c["text"],"reason":c["reason"],"requirementIds":c["requirementIds"],"evidence":c["source"],"priority":priority("add",c["requirementIds"],requirements,v["impact"]),"verificationReason":txt(v["reason"])[:260]})
     ba=[]; sr=[]; sa=[]
     def item_decision(p):
         d=decisions[p["id"]]

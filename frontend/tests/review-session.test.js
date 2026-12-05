@@ -69,3 +69,14 @@ test('confirmed evidence attaches to chosen entry and supports undo',()=>{
   assert.equal(r.ok,true);assert.deepEqual(r.data.projects[0],base.projects[0]);assert.deepEqual(r.data.projects[1].description,['Original two','Tested Python scripts with fixtures']);
   assert.deepEqual(undoReviewSelection(r.data,r.session).data,base);
 });
+
+test('removed section cannot receive a recommendation even if underlying data remains',()=>{
+  const base={experience:[{company:'Employer',description:['First']}],sections:[{key:'experience'},{key:'projects'}]};
+  const data={...base,sections:[{key:'projects'}]};
+  assert.equal(applyReviewSelection(data,session(base),op('x',{bulletIndex:0,original:'First'})).ok,false);
+});
+test('duplicate hidden content does not block adding a visible point',()=>{
+  const base={experience:[{description:['Built APIs']}],projects:[{name:'Project',description:['Tested code']}],sections:[{key:'projects'}]};
+  const result=applyReviewSelection(base,session(base),{id:'evidence-R1-projects:0',kind:'bulletAdd',sectionKey:'projects',itemIndex:0,action:'add',value:'Built APIs'});
+  assert.equal(result.ok,true);
+});

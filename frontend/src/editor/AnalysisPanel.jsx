@@ -1,383 +1,128 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import { Sparkles, Loader2, RotateCcw, Check, Undo2, ChevronDown, Target, AlertCircle } from 'lucide-react';
 import { useResumeStore } from '../store/useResumeStore';
-import { Sparkles, Loader2, Plus, RotateCcw, Check, Trash2 } from 'lucide-react';
 
-const ACTION_LABEL = { keep: 'KEEP', modify: 'MODIFY', remove: 'REMOVE', add: 'ADD' };
-const ACTION_STYLE = {
-  keep: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  modify: 'border-amber-200 bg-amber-50 text-amber-800',
-  remove: 'border-red-200 bg-red-50 text-red-700',
-  add: 'border-sky-200 bg-sky-50 text-sky-800'
-};
+const labels={keep:'Keep',modify:'Improve',remove:'Remove',add:'Add'};
+const styles={keep:'bg-emerald-50 text-emerald-700',modify:'bg-amber-50 text-amber-800',remove:'bg-red-50 text-red-700',add:'bg-sky-50 text-sky-800'};
+const badge=(action,withheld)=>withheld?'bg-zinc-100 text-zinc-600':styles[action];
+const inputClass='w-full rounded-lg border border-zinc-200 bg-white p-2.5 text-sm leading-relaxed text-zinc-900 focus:outline-none focus:ring-2 focus:ring-sky-200';
 
-const Status = ({ action }) => (
-  <span className={'inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[10px] font-bold tracking-wider ' + ACTION_STYLE[action]}>
-    <span className={'h-2 w-2 rounded-full ' + (
-      action === 'keep' ? 'bg-emerald-500' :
-      action === 'modify' ? 'bg-amber-500' :
-      action === 'remove' ? 'bg-red-500' : 'bg-sky-500'
-    )} />
-    {ACTION_LABEL[action]}
-  </span>
-);
-
-export const AnalysisPanel = () => {
-  const {
-    generateBulletOptions,
-    isTailoring,
-    generatedBullets,
-    applyTailoredBullet,
-    removeTailoredBullet,
-    addTailoredBullet,
-    applySkillReviewDecision,
-    addSkillToCategory,
-    updateResumeData,
-    activeResume,
-    clearGeneratedBullets
-  } = useResumeStore();
-
-  const [jdText, setJdText] = useState('');
-  const [appliedItems, setAppliedItems] = useState(new Set());
-  const [editedSuggestions, setEditedSuggestions] = useState({});
-
-  const handleGenerate = async () => {
-    if (jdText.trim().length < 20) return alert('Paste a valid job description.');
-    setAppliedItems(new Set());
-    setEditedSuggestions({});
-    await generateBulletOptions(jdText, 'impact');
-  };
-
-  const handleReset = () => {
-    clearGeneratedBullets();
-    setAppliedItems(new Set());
-    setEditedSuggestions({});
-  };
-
-  const markApplied = (id) => setAppliedItems((previous) => new Set(previous).add(id));
-
-  const applyTextReview = (review, id) => {
-    const current = String(activeResume?.resumeData?.[review.sectionKey] || '').trim();
-    if (current !== String(review.original || '').trim()) {
-      return alert('This section changed after analysis. Run the Copilot again before applying the recommendation.');
-    }
-    const value = review.action === 'remove'
-      ? ''
-      : String(editedSuggestions[id] ?? review.text ?? '').trim();
-    if (['modify', 'add'].includes(review.action) && !value) {
-      return alert('The suggested content cannot be empty.');
-    }
-    updateResumeData({ ...activeResume.resumeData, [review.sectionKey]: value });
-    markApplied(id);
-  };
-
-  const applyBulletDecision = (group, bullet, id) => {
-    if (bullet.action === 'modify') {
-      const value = String(editedSuggestions[id] ?? bullet.text ?? '').trim();
-      if (!value) return alert('The modified point cannot be empty.');
-      const ok = applyTailoredBullet(
-        group.targetSectionKey, group.itemIndex, bullet.bulletIndex, bullet.original, value
-      );
-      if (!ok) return alert('This point changed after analysis. Run the Copilot again before applying the modification.');
-      markApplied(id);
-    } else if (bullet.action === 'remove') {
-      const ok = removeTailoredBullet(
-        group.targetSectionKey, group.itemIndex, bullet.bulletIndex, bullet.original
-      );
-      if (!ok) return alert('This point changed after analysis. Run the Copilot again before removing it.');
-      markApplied(id);
-    }
-  };
-
-  const applyBulletAddition = (group, addition, id) => {
-    const value = String(editedSuggestions[id] ?? addition.text ?? '').trim();
-    if (!value) return alert('A new point cannot be empty.');
-    if (!addTailoredBullet(group.targetSectionKey, group.itemIndex, value)) {
-      return alert('Could not add this point. The resume entry may have changed or the point already exists.');
-    }
-    markApplied(id);
-  };
-
-  const applySkillDecision = (skill, id) => {
-    const replacement = String(editedSuggestions[id] ?? skill.text ?? '').trim();
-    if (skill.action === 'modify' && !replacement) return alert('The modified skill cannot be empty.');
-    const ok = applySkillReviewDecision(
-      skill.categoryIndex,
-      skill.skillIndex,
-      skill.original,
-      skill.action,
-      replacement
-    );
-    if (!ok) return alert('This skill changed after analysis. Run the Copilot again before applying the recommendation.');
-    markApplied(id);
-  };
-
-  const applySkillAddition = (skill, id) => {
-    const name = String(editedSuggestions[id] ?? skill.name ?? '').trim();
-    if (!name) return alert('A skill name cannot be empty.');
-    addSkillToCategory(null, name, skill.category);
-    markApplied(id);
-  };
-
-  const recommendations = generatedBullets?.tailoredItems || [];
-  const sectionReviews = generatedBullets?.sectionReviews || [];
-  const skillActions = generatedBullets?.skillActions || [];
-  const skillAdditions = generatedBullets?.skillAdditions || [];
-  const hasReviewableContent = sectionReviews.length || recommendations.length || skillActions.length || skillAdditions.length;
-
-  return (
-    <div className="h-full flex flex-col bg-[#fbfdff] font-sans">
-      <div className="px-5 py-4 bg-white border-b border-zinc-100 flex justify-between items-center sticky top-0 z-10 shadow-sm">
-        <div className="flex items-center gap-2">
-          <Sparkles className="text-zinc-900" size={18} />
-          <h2 className="text-sm font-semibold text-zinc-900 tracking-tight">AI Resume Review</h2>
-        </div>
-        {generatedBullets && (
-          <button onClick={handleReset} className="text-xs font-medium text-zinc-500 hover:text-zinc-900 flex items-center gap-1.5 bg-white border border-zinc-200 px-3 py-1.5 rounded-lg">
-            <RotateCcw size={14} /> New JD
-          </button>
-        )}
-      </div>
-
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-6 pb-20">
-        {!generatedBullets && (
-          <div className="space-y-5">
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-zinc-800">Target Job Description</label>
-              <textarea
-                value={jdText}
-                onChange={(event) => setJdText(event.target.value)}
-                className="w-full h-56 p-4 bg-white border border-zinc-200 rounded-xl outline-none focus:border-cyan-400 resize-y text-sm shadow-sm placeholder:text-zinc-400 text-zinc-900"
-                placeholder="Paste the job description. The AI will review each relevant section and point."
-              />
-            </div>
-            <button
-              onClick={handleGenerate}
-              disabled={isTailoring}
-              className="w-full bg-cyan-700 hover:bg-cyan-800 text-white text-sm font-semibold py-3.5 rounded-xl shadow-sm transition-all flex justify-center items-center gap-2 disabled:opacity-50"
-            >
-              {isTailoring ? <Loader2 className="animate-spin" size={16} /> : <Sparkles size={16} />}
-              {isTailoring ? 'Reviewing the full resume...' : 'Review full resume'}
-            </button>
-            <p className="text-[11px] leading-relaxed text-zinc-500">
-              Reviews summary, experience, projects, skills, and custom sections. Personal details, education, and certifications are left untouched.
-            </p>
-          </div>
-        )}
-
-        {generatedBullets && (
-          <div className="space-y-6">
-            <div className="rounded-xl border border-zinc-200 bg-white p-4">
-              <p className="text-sm font-semibold text-zinc-900">Resume review complete</p>
-              <p className="mt-1 text-xs text-zinc-500">
-                Reviewed {generatedBullets.reviewedPointCount || 0} points:
-                {' '}{generatedBullets.reviewedTextSectionCount || 0} text sections,
-                {' '}{generatedBullets.reviewedBulletCount || 0} experience/project/custom points,
-                {' '}{generatedBullets.reviewedSkillCount || 0} skills.
-              </p>
-              <p className="mt-2 text-[11px] text-zinc-500">Green means no change is needed. Nothing is changed until you approve it.</p>
-            </div>
-
-            {sectionReviews.map((review) => {
-              const id = 'text-' + review.sectionKey;
-              const applied = appliedItems.has(id);
-              return (
-                <section key={review.sectionKey} className="rounded-xl border border-zinc-200 bg-white p-3 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800">{review.sectionTitle}</h3>
-                    <div className="flex items-center gap-2">
-                      <Status action={review.action} />
-                      {applied && <span className="text-[10px] text-emerald-700">Applied</span>}
-                    </div>
-                  </div>
-                  {review.original ? (
-                    <p className="text-sm leading-relaxed text-zinc-700 whitespace-pre-wrap">{review.original}</p>
-                  ) : (
-                    <p className="text-xs italic text-zinc-400">No current content in this section.</p>
-                  )}
-                  {['modify', 'add'].includes(review.action) && (
-                    <textarea
-                      value={editedSuggestions[id] ?? review.text}
-                      onChange={(event) => setEditedSuggestions((previous) => ({ ...previous, [id]: event.target.value }))}
-                      rows={4}
-                      className="w-full rounded-lg border border-amber-200 bg-white p-2 text-sm leading-relaxed text-zinc-900 focus:outline-none focus:ring-2 focus:ring-amber-100"
-                      aria-label={'Suggested ' + review.sectionTitle}
-                    />
-                  )}
-                  {review.reason && <p className="text-xs leading-relaxed text-zinc-500">{review.reason}</p>}
-                  {review.action !== 'keep' && (
-                    <div className="flex justify-end">
-                      <button
-                        disabled={applied}
-                        onClick={() => applyTextReview(review, id)}
-                        className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 ' + (
-                          review.action === 'remove'
-                            ? 'border border-red-200 bg-red-50 text-red-700'
-                            : 'bg-cyan-700 text-white hover:bg-cyan-800'
-                        )}
-                      >
-                        {review.action === 'remove' ? <Trash2 size={13} /> : <Check size={13} />}
-                        {applied ? 'Applied' : review.action === 'remove' ? 'Remove content' : review.action === 'add' ? 'Add content' : 'Apply modification'}
-                      </button>
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-
-            {recommendations.map((group) => (
-              <section key={group.targetSectionKey + '-' + group.itemIndex} className="space-y-3">
-                <div className="border-b border-zinc-200 pb-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800">{group.sectionKey}</h3>
-                  <p className="mt-1 text-xs text-zinc-500">{group.itemTitle}</p>
-                </div>
-                {group.bullets.map((bullet) => {
-                  const id = group.targetSectionKey + '-' + group.itemIndex + '-' + bullet.bulletIndex;
-                  const applied = appliedItems.has(id);
-                  return (
-                    <article key={id} className="rounded-xl border border-zinc-200 bg-white p-3 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <Status action={bullet.action} />
-                        {applied && <span className="text-[10px] font-semibold text-emerald-700">Applied</span>}
-                      </div>
-                      <p className="text-sm leading-relaxed text-zinc-800 whitespace-pre-wrap">{bullet.original}</p>
-                      {bullet.action === 'modify' && (
-                        <textarea
-                          value={editedSuggestions[id] ?? bullet.text}
-                          onChange={(event) => setEditedSuggestions((previous) => ({ ...previous, [id]: event.target.value }))}
-                          rows={3}
-                          className="w-full rounded-lg border border-amber-200 bg-white p-2 text-sm leading-relaxed text-zinc-900 focus:outline-none focus:ring-2 focus:ring-amber-100"
-                          aria-label="Modified resume point"
-                        />
-                      )}
-                      {bullet.reason && <p className="text-xs leading-relaxed text-zinc-500">{bullet.reason}</p>}
-                      {bullet.action !== 'keep' && (
-                        <div className="flex justify-end">
-                          <button
-                            disabled={applied}
-                            onClick={() => applyBulletDecision(group, bullet, id)}
-                            className={'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 ' + (
-                              bullet.action === 'remove'
-                                ? 'border border-red-200 bg-red-50 text-red-700'
-                                : 'bg-cyan-700 text-white hover:bg-cyan-800'
-                            )}
-                          >
-                            {bullet.action === 'remove' ? <Trash2 size={13} /> : <Check size={13} />}
-                            {applied ? 'Applied' : bullet.action === 'remove' ? 'Remove point' : 'Apply modification'}
-                          </button>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-                {group.additions.map((addition, index) => {
-                  const id = group.targetSectionKey + '-' + group.itemIndex + '-add-' + index;
-                  const applied = appliedItems.has(id);
-                  return (
-                    <article key={id} className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/30 p-3 space-y-3">
-                      <Status action="add" />
-                      <textarea
-                        value={editedSuggestions[id] ?? addition.text}
-                        onChange={(event) => setEditedSuggestions((previous) => ({ ...previous, [id]: event.target.value }))}
-                        rows={3}
-                        className="w-full rounded-lg border border-emerald-200 bg-white p-2 text-sm leading-relaxed text-zinc-900 focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                        aria-label="New resume point"
-                      />
-                      {addition.reason && <p className="text-xs text-zinc-500">{addition.reason}</p>}
-                      <div className="flex justify-end">
-                        <button
-                          disabled={applied}
-                          onClick={() => applyBulletAddition(group, addition, id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
-                        >
-                          <Plus size={13} /> {applied ? 'Added' : 'Add point'}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </section>
-            ))}
-
-            {(skillActions.length > 0 || skillAdditions.length > 0) && (
-              <section className="space-y-3">
-                <div className="border-b border-zinc-200 pb-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-800">Skills</h3>
-                </div>
-                {skillActions.map((skill) => {
-                  const id = 'skill-' + skill.categoryIndex + '-' + skill.skillIndex;
-                  const applied = appliedItems.has(id);
-                  return (
-                    <article key={id} className="rounded-xl border border-zinc-200 bg-white p-3 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <Status action={skill.action} />
-                        <span className="text-[10px] text-zinc-400">{skill.category}</span>
-                        {applied && <span className="text-[10px] text-emerald-700">Applied</span>}
-                      </div>
-                      <p className="text-sm font-medium text-zinc-800">{skill.original}</p>
-                      {skill.action === 'modify' && (
-                        <input
-                          value={editedSuggestions[id] ?? skill.text}
-                          onChange={(event) => setEditedSuggestions((previous) => ({ ...previous, [id]: event.target.value }))}
-                          className="w-full rounded-lg border border-amber-200 bg-white p-2 text-sm text-zinc-900"
-                          aria-label="Modified skill name"
-                        />
-                      )}
-                      {skill.reason && <p className="text-xs text-zinc-500">{skill.reason}</p>}
-                      {skill.action !== 'keep' && (
-                        <div className="flex justify-end">
-                          <button
-                            disabled={applied}
-                            onClick={() => applySkillDecision(skill, id)}
-                            className={'rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 ' + (
-                              skill.action === 'remove'
-                                ? 'border border-red-200 bg-red-50 text-red-700'
-                                : 'bg-cyan-700 text-white'
-                            )}
-                          >
-                            {applied ? 'Applied' : skill.action === 'remove' ? 'Remove skill' : 'Apply correction'}
-                          </button>
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-                {skillAdditions.map((skill, index) => {
-                  const id = 'skill-add-' + index;
-                  const applied = appliedItems.has(id);
-                  return (
-                    <article key={id} className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/30 p-3 space-y-3">
-                      <Status action="add" />
-                      <p className="text-xs text-zinc-500">Category: {skill.category}</p>
-                      <input
-                        value={editedSuggestions[id] ?? skill.name}
-                        onChange={(event) => setEditedSuggestions((previous) => ({ ...previous, [id]: event.target.value }))}
-                        className="w-full rounded-lg border border-emerald-200 bg-white p-2 text-sm text-zinc-900"
-                        aria-label="New evidence-backed skill"
-                      />
-                      {skill.reason && <p className="text-xs text-zinc-500">{skill.reason}</p>}
-                      <div className="flex justify-end">
-                        <button
-                          disabled={applied}
-                          onClick={() => applySkillAddition(skill, id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                        >
-                          <Plus size={13} /> {applied ? 'Added' : 'Add skill'}
-                        </button>
-                      </div>
-                    </article>
-                  );
-                })}
-              </section>
-            )}
-
-            {!hasReviewableContent && (
-              <p className="rounded-xl border border-zinc-200 bg-white p-4 text-sm text-zinc-600">
-                There is no reviewable content in the included sections yet.
-              </p>
-            )}
-          </div>
-        )}
-      </div>
+function Recommendation({item,applied,edited,setEdited,apply,requirements}) {
+  const withheld=item.qualityStatus==='withheld';
+  const actionable=item.action!=='keep';
+  const ids=item.requirementIds||[];
+  const related=requirements.filter(r=>ids.includes(r.id));
+  return <article className="rounded-xl border border-zinc-200 bg-white p-3 space-y-2.5">
+    <div className="flex items-center justify-between gap-2">
+      <span className={'rounded-md px-2 py-1 text-[11px] font-semibold '+badge(item.action,withheld)}>{withheld?'Retained · quality check':labels[item.action]}</span>
+      {applied&&<span className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><Check size={12}/> Applied</span>}
     </div>
-  );
+    {item.original&&<div><p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Original</p><p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-zinc-800 break-words">{item.original}</p></div>}
+    {['modify','add'].includes(item.action)&&<div>
+      <label htmlFor={'recommend-'+item.id} className="text-[10px] font-semibold uppercase tracking-wide text-sky-800">Suggested wording · editable</label>
+      <textarea id={'recommend-'+item.id} className={inputClass+' mt-1'} rows={item.kind==='skill'||item.kind==='skillAdd'?2:4} value={edited??item.text} onChange={e=>setEdited(e.target.value)} disabled={applied}/>
+    </div>}
+    {item.evidence&&<div className="rounded-md bg-zinc-50 p-2"><p className="text-[10px] font-semibold text-zinc-500">Source evidence</p><p className="mt-1 text-xs text-zinc-700 break-words">{item.evidence}</p></div>}
+    {related.length>0&&<div className="flex flex-wrap gap-1">{related.map(r=><span key={r.id} className="max-w-full break-words rounded-md bg-sky-50 px-2 py-1 text-[11px] text-sky-800">{r.quote}</span>)}</div>}
+    {item.reason&&<p className="text-xs leading-relaxed text-zinc-600 break-words">{item.reason}</p>}
+    {actionable&&<button type="button" disabled={applied} onClick={apply} className={'w-full rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 '+(item.action==='remove'?'border border-red-200 text-red-700 hover:bg-red-50':'bg-cyan-700 text-white hover:bg-cyan-800')}>{applied?'Applied':item.action==='remove'?'Remove this point':item.action==='add'?'Add to resume':'Apply improvement'}</button>}
+  </article>;
+}
+
+export const AnalysisPanel=()=>{
+  const generated=useResumeStore(s=>s.generatedBullets);
+  const session=useResumeStore(s=>s.reviewSession);
+  const loading=useResumeStore(s=>s.isTailoring);
+  const reviewError=useResumeStore(s=>s.reviewError);
+  const jd=useResumeStore(s=>s.targetJD);
+  const setJD=useResumeStore(s=>s.setTargetJD);
+  const generate=useResumeStore(s=>s.generateBulletOptions);
+  const reset=useResumeStore(s=>s.clearGeneratedBullets);
+  const apply=useResumeStore(s=>s.applyReviewChange);
+  const undo=useResumeStore(s=>s.undoReviewChange);
+  const [filter,setFilter]=useState('changes');
+  const [edited,setEdited]=useState({});
+  const [error,setError]=useState('');
+  const [showJD,setShowJD]=useState(false);
+  const requirements=generated?.requirements||[];
+  const applied=useMemo(()=>new Set(session?.history?.map(h=>h.id)||[]),[session]);
+  const groups=useMemo(()=>{
+    if(!generated)return [];
+    const result=[];
+    for(const r of generated.sectionReviews||[])result.push({id:'text-'+r.sectionKey,title:r.sectionTitle,items:[{...r,id:'text-'+r.sectionKey,kind:'text'}]});
+    for(const g of generated.tailoredItems||[]){
+      const prefix=g.targetSectionKey+'-'+g.itemIndex;
+      const items=g.bullets.map(b=>({...b,id:prefix+'-'+b.bulletIndex,kind:'bullet',sectionKey:g.targetSectionKey,itemIndex:g.itemIndex}));
+      items.push(...g.additions.map((a,i)=>({...a,id:prefix+'-add-'+i,action:'add',kind:'bulletAdd',sectionKey:g.targetSectionKey,itemIndex:g.itemIndex,evidence:a.source})));
+      result.push({id:prefix,title:g.sectionKey,subtitle:g.itemTitle,items});
+    }
+    const skills=(generated.skillActions||[]).map(s=>({...s,id:'skill-'+s.categoryIndex+'-'+s.skillIndex,kind:'skill'}));
+    skills.push(...(generated.skillAdditions||[]).map((s,i)=>({...s,id:'skill-add-'+i,kind:'skillAdd',action:'add',text:s.name})));
+    if(skills.length)result.push({id:'skills',title:'Skills',items:skills});
+    return result;
+  },[generated]);
+  const items=groups.flatMap(g=>g.items);
+  const pending=items.filter(x=>x.action!=='keep'&&!applied.has(x.id)).length;
+  const kept=items.filter(x=>x.action==='keep').length;
+  const visible=x=>filter==='all'||(filter==='kept'?x.action==='keep':x.action!=='keep'&&!applied.has(x.id));
+  const start=async()=>{
+    setError('');
+    if(jd.trim().length<20||jd.length>30000){setError('Paste a job description between 20 and 30,000 characters.');return;}
+    setEdited({});setFilter('changes');setShowJD(false);
+    await generate(jd,'impact');
+  };
+  const onApply=item=>{
+    const result=apply({...item,value:edited[item.id]??item.text});
+    setError(result.ok?'':result.message);
+  };
+  const onUndo=()=>{const result=undo();setError(result.ok?'':result.message);};
+  return <div className="h-full flex flex-col bg-[#fbfdff] font-sans">
+    <header className="shrink-0 border-b border-zinc-200 bg-white p-3">
+      <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><Sparkles size={17} className="text-cyan-700"/><h2 className="text-sm font-bold text-zinc-900">AI Resume Copilot</h2></div>
+      {generated&&<button type="button" onClick={()=>{reset();setError('');setEdited({});}} className="flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1.5 text-xs font-medium"><RotateCcw size={12}/> New review</button>}</div>
+      <p className="mt-1 text-[11px] text-zinc-500">Target the job. Keep your facts. Approve every change.</p>
+    </header>
+    {(error||reviewError)&&<div role="alert" className="shrink-0 flex gap-2 border-b border-red-100 bg-red-50 p-3 text-xs text-red-800"><AlertCircle size={15} className="shrink-0"/><span>{error||reviewError}</span></div>}
+    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-4 pb-20">
+      {!generated&&<div className="space-y-3">
+        <label htmlFor="target-jd" className="flex gap-1.5 items-center text-xs font-semibold text-zinc-800"><Target size={14}/> Target job description</label>
+        <textarea id="target-jd" value={jd} onChange={e=>setJD(e.target.value)} maxLength={30000} disabled={loading} rows={11} placeholder="Paste the full job description, including responsibilities and requirements." className={inputClass}/>
+        <p className="text-right text-[11px] text-zinc-500">{jd.length.toLocaleString()} / 30,000</p>
+        <button type="button" onClick={start} disabled={loading||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 hover:bg-cyan-800 text-white font-semibold text-sm py-3 flex items-center justify-center gap-2 disabled:opacity-50">{loading?<Loader2 size={16} className="animate-spin"/>:<Sparkles size={16}/>} {loading?'Reviewing and checking…':'Review against this job'}</button>
+        <div role="status" aria-live="polite" className="rounded-lg bg-white border border-zinc-200 p-3 text-xs leading-relaxed text-zinc-600">{loading?'Analyzing job requirements, reviewing your points, and validating suggested changes. You can keep editing; if content changes, we will ask for a fresh review.':'Reviews every supported nonempty bullet, summary and skill. Education, certifications and contact details are not rewritten. Missing evidence is a question, not an invented achievement.'}</div>
+      </div>}
+      {generated&&<>
+        <div className="rounded-xl bg-white border border-zinc-200 p-3 space-y-3">
+          <div className="flex items-center justify-between"><h3 className="text-sm font-bold">Review complete</h3><button type="button" disabled={!applied.size} onClick={onUndo} className="flex items-center gap-1 text-xs font-medium text-zinc-600 disabled:opacity-40"><Undo2 size={13}/> Undo last</button></div>
+          <div className="grid grid-cols-3 gap-1 text-center">
+            {[[generated.reviewedPointCount||0,'Reviewed'],[pending,'To review'],[applied.size,'Applied']].map(([v,l])=><div key={l} className="rounded-lg bg-zinc-50 py-2"><div className="text-lg font-bold text-zinc-900">{v}</div><div className="text-[10px] text-zinc-500">{l}</div></div>)}
+          </div>
+          {generated.quality?.withheldCount>0&&<p className="text-xs text-zinc-600">{generated.quality.withheldCount} source changes were withheld by quality checks. See “Kept” for details.</p>}
+          {!generated.quality&&<p className="text-xs text-zinc-600">Legacy review engine. JD evidence links and secondary verification are unavailable.</p>}
+          <button type="button" onClick={()=>setShowJD(x=>!x)} className="flex w-full items-center justify-between text-xs font-medium text-zinc-600">View target JD <ChevronDown size={14} className={showJD?'rotate-180':''}/></button>
+          {showJD&&<p className="max-h-44 overflow-auto whitespace-pre-wrap text-xs leading-relaxed text-zinc-600">{jd}</p>}
+        </div>
+        {requirements.length>0&&<details className="rounded-xl border border-zinc-200 bg-white p-3" open>
+          <summary className="cursor-pointer text-sm font-semibold">Job requirements & evidence</summary>
+          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">AI-interpreted JD priorities; evidence uses direct phrase matches, not an ATS score. Similar experience may use other wording.</p>
+          <div className="mt-3 space-y-2">{requirements.map(r=><details key={r.id} className="rounded-lg bg-zinc-50 p-2">
+            <summary className="cursor-pointer text-xs font-medium text-zinc-800 break-words">{r.quote} <span className="text-[10px] text-zinc-500">· {r.priority}</span></summary>
+            {r.directEvidence?.length?<div className="mt-2 space-y-1">{r.directEvidence.map((e,i)=><p key={i} className="text-[11px] text-zinc-600 break-words"><strong>{e.label||'Resume evidence'}:</strong> {e.quote}</p>)}</div>:<p className="mt-1 text-[11px] text-amber-800">No direct phrase found. If you have real experience with this requirement, add the actual task, tools and result. Do not claim it just to match the JD.</p>}
+          </details>)}</div>
+        </details>}
+        <nav aria-label="Recommendation filter" className="sticky top-0 z-10 grid grid-cols-3 gap-1 rounded-lg border border-zinc-200 bg-white p-1">
+          {[['changes','Pending '+pending],['all','All '+items.length],['kept','Kept '+kept]].map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={'rounded-md px-1 py-2 text-[11px] font-semibold '+(filter===id?'bg-zinc-900 text-white':'text-zinc-600 hover:bg-zinc-50')}>{label}</button>)}
+        </nav>
+        {!items.some(visible)&&<p className="rounded-xl border border-zinc-200 bg-white p-3 text-xs text-zinc-600">{filter==='changes'?'No pending changes. Check all reviewed points and the job requirements.':'No items in this view.'}</p>}
+        {groups.map(g=>{
+          const list=g.items.filter(visible);
+          if(!list.length)return null;
+          return <section key={g.id} className="space-y-2">
+            <div className="border-b border-zinc-200 pb-2"><h3 className="text-xs font-bold text-zinc-800">{g.title}</h3>{g.subtitle&&<p className="text-[11px] text-zinc-500 break-words">{g.subtitle}</p>}</div>
+            {list.map(item=><Recommendation key={item.id} item={item} applied={applied.has(item.id)} edited={edited[item.id]} setEdited={v=>setEdited(old=>({...old,[item.id]:v}))} apply={()=>onApply(item)} requirements={requirements}/>)}
+          </section>;
+        })}
+      </>}
+    </div>
+  </div>;
 };

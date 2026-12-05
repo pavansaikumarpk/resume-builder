@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import api from '../utils/api';
+import { applyReviewSelection, undoReviewSelection } from '../utils/reviewSession.js';
 import { v4 as uuidv4 } from 'uuid';
 
 const resumeSaveOperations = new Map();
@@ -53,6 +54,10 @@ export const useResumeStore = create((set, get) => ({
   isTailoring: false,
   isImporting: false,
   generatedBullets: null,
+  reviewSession: null,
+  reviewError: null,
+  targetJD: '',
+  setTargetJD: (targetJD) => set({targetJD}),
   documentStyle: { 
     fontFamily: 'Times-Roman', // Default to Classic Serif to match LaTeX
     fontSize: 10,             // Default to 10pt to match Overleaf density
@@ -176,7 +181,7 @@ export const useResumeStore = create((set, get) => ({
       return false;
     }
 
-    set({ activeResume: null, generatedBullets: null, generatedCoverLetter: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
+    set({ activeResume: null, generatedBullets: null, reviewSession: null, reviewError: null, targetJD: '', generatedCoverLetter: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
     try {
       const { data } = await api.get(`/resume/${id}`);
       if (requestSequence !== activeResumeRequestSequence) return false;
@@ -376,7 +381,7 @@ export const useResumeStore = create((set, get) => ({
     const { activeResume } = get();
     if (!activeResume?.resumeData) throw new Error('Load a resume before tailoring it.');
     if (get().isTailoring) return false;
-    set({ isTailoring: true, generatedBullets: null });
+    set({ isTailoring: true, generatedBullets: null, reviewSession: null, reviewError: null, targetJD: jdText });
     try {
       const response = await api.post('/ai/tailor-resume', {
         resumeData: activeResume.resumeData,
@@ -431,8 +436,12 @@ export const useResumeStore = create((set, get) => ({
       }
 
       set({
+        reviewSession: {resumeId:activeResume._id, base:activeResume.resumeData, version:data.reviewVersion || 1, history:[]},
         generatedBullets: {
           success: true,
+          reviewVersion: data.reviewVersion || 1,
+          requirements: Array.isArray(data.requirements) ? data.requirements : [],
+          quality: data.quality || null,
           tailoredItems,
           sectionReviews,
           skillActions,
@@ -448,7 +457,7 @@ export const useResumeStore = create((set, get) => ({
       return true;
     } catch (err) {
       const message = err.response?.data?.error || err.message || 'Failed to analyze resume.';
-      alert(message);
+      set({reviewError:message});
       return false;
     } finally {
       set({ isTailoring: false });
@@ -467,7 +476,21 @@ export const useResumeStore = create((set, get) => ({
     finally { set({ isGeneratingLetter: false }); }
   },
 
-  clearGeneratedBullets: () => set({ generatedBullets: null }),
+  clearGeneratedBullets: () => set({ generatedBullets: null, reviewSession:null, reviewError:null }),
+  applyReviewChange: (op) => {
+    const {activeResume,reviewSession,updateResumeData}=get();
+    if (!reviewSession || activeResume?._id!==reviewSession.resumeId) return {ok:false,message:'Review the current resume first.'};
+    const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...op,newId:uuidv4(),newCategoryId:uuidv4()});
+    if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});}
+    return result;
+  },
+  undoReviewChange: () => {
+    const {activeResume,reviewSession,updateResumeData}=get();
+    if (!reviewSession || activeResume?._id!==reviewSession.resumeId) return {ok:false,message:'Review the current resume first.'};
+    const result=undoReviewSelection(activeResume.resumeData,reviewSession);
+    if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});}
+    return result;
+  },
   clearCoverLetter: () => set({ generatedCoverLetter: null }),
 
   addSkillCategory: (categoryName) => {

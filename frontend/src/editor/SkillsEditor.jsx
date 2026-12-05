@@ -168,7 +168,7 @@ export const SkillsEditor = () => {
             />
           </div>
           <button 
-             onClick={() => organizeSkillsAi("")}
+             onClick={() => organizeSkillsAi(useResumeStore.getState().targetJD || "")}
              disabled={isTailoring || skills.length === 0}
              className="px-4 py-3 bg-zinc-900 border border-zinc-800 text-white rounded-xl text-sm font-bold flex items-center gap-2 hover:bg-black disabled:opacity-50 transition-colors whitespace-nowrap"
           >

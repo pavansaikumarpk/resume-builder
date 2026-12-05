@@ -1,16 +1,22 @@
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { Sparkles, Loader2, Check, ChevronRight } from 'lucide-react';
 import api from '../utils/api';
 
 export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = "" }) => {
   const [isImproving, setIsImproving] = useState(false);
   const [aiOptions, setAiOptions] = useState([]);
+  const latest = useRef(value);
+  latest.current = value;
+  const [source, setSource] = useState(null);
 
   const handleImprove = async (e) => {
     e.preventDefault(); 
     if (!value || value.trim().length < 10) return alert("Substantiate your input with at least 10 characters.");
     
+    if (isImproving) return;
+    const original = value;
+    setSource(original);
     setIsImproving(true);
     setAiOptions([]);
     try {
@@ -18,7 +24,7 @@ export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = 
           bulletText: value,
           jobDescription: jdText 
       });
-      if (data && data.options) {
+      if (latest.current === original && Array.isArray(data?.options)) {
           setAiOptions(data.options);
       }
     } catch (error) { 
@@ -29,7 +35,8 @@ export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = 
   };
 
   const applyOption = (selectedOption) => {
-      onChange(selectedOption);
+      if (latest.current !== source) {setAiOptions([]);return;}
+    onChange(selectedOption);
       setAiOptions([]); // Clear options after selection
   };
 
@@ -57,13 +64,13 @@ export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = 
         </button>
       </div>
 
-      {aiOptions.length > 0 && (
+      {aiOptions.length > 0 && source === value && (
         <div className="flex flex-col gap-2 mt-2 p-3 bg-indigo-50/50 border border-indigo-100 rounded-xl">
             <span className="text-xs font-bold text-indigo-800 uppercase tracking-wider mb-1 flex items-center gap-1">
                 <Sparkles size={12}/> Select an Optimized Variant
             </span>
             {aiOptions.map((opt, idx) => (
-                <div 
+                <button type="button"
                     key={idx} 
                     onClick={() => applyOption(opt)}
                     className="group flex items-start gap-3 p-3 bg-white border border-indigo-100 rounded-lg cursor-pointer hover:border-indigo-400 hover:shadow-md transition-all"
@@ -73,7 +80,7 @@ export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = 
                     </div>
                     <p className="text-sm text-slate-700 leading-relaxed flex-1">{opt}</p>
                     <ChevronRight size={16} className="text-slate-300 group-hover:text-indigo-500 mt-1" />
-                </div>
+                </button>
             ))}
         </div>
       )}

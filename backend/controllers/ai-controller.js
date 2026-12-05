@@ -608,11 +608,11 @@ const optimizeBullet = async (req, res) => {
   try {
     const systemInstruction = `You are a Tier-1 Executive ATS Resume Architect. 
     Transform the user's bullet point into exactly 3 highly optimized variations.
-    Variation 1: Metric-Driven (Quantify impact aggressively).
-    Variation 2: Strategic/Leadership (Focus on initiative, scale, and business value).
-    Variation 3: Technical/Methodological (Focus on the specific tools, frameworks, and architecture).
+    Variation 1: Evidence-led impact (use only metrics already explicitly present; do not invent numbers).
+    Variation 2: Responsibility and context (do not imply leadership, scale or business results not present).
+    Variation 3: Method and relevance (preserve only existing tools, frameworks, and architecture; avoid JD-only claims).
     
-    Return strictly JSON: { "options": ["variant 1", "variant 2", "variant 3"] }`;
+    Never invent candidate facts or duplicate variations. Return strictly JSON: { "options": ["variant 1", "variant 2", "variant 3"] }`;
     
     let prompt = `Original: "${bulletText}"\nTarget JD:\n${jobDescription || 'N/A'}`;
     const rawOutput = await callAIEngineWithRetry(prompt, systemInstruction, { maxTokens: 800 });

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import api from '../utils/api';
 import { applyReviewSelection, undoReviewSelection } from '../utils/reviewSession.js';
-import { buildTailoredDraft } from '../utils/tailoredDraft.js';
+import { validateRecommendations } from '../utils/recommendationResult.js';
 import { v4 as uuidv4 } from 'uuid';
 
 const resumeSaveOperations = new Map();
@@ -379,36 +379,24 @@ export const useResumeStore = create((set, get) => ({
     }
   },
 
-  // Generate a finished, separate private resume. The source is never overwritten.
-  generateTailoredResume: async (jdText) => {
-    const {activeResume, documentStyle}=get();
-    if (!activeResume?.resumeData || get().isTailoring || get().isImporting) return null;
+  // The AI only reviews; users decide which recommendations to apply.
+  generateRecommendations: async (jdText) => {
+    const {activeResume}=get();
+    if(!activeResume?.resumeData||get().isTailoring||get().isImporting)return false;
     const jd=String(jdText||'').trim();
-    if(jd.length<20||jd.length>30000){set({reviewError:'Paste a job description between 20 and 30,000 characters.'});return null;}
-    const sourceId=activeResume._id;
-    const sourceData=activeResume.resumeData;
-    const sequence=activeResumeRequestSequence;
-    set({isTailoring:true,reviewError:null,tailoredCopy:null,targetJD:jd});
-    let savingCopy=false;
-    try {
-      const {data:review}=await api.post('/ai/tailor-resume',{resumeData:sourceData,jobDescription:jd,tone:'impact',mode:'draft'},{timeout:85000});
-      if(sequence!==activeResumeRequestSequence||get().activeResume?._id!==sourceId||get().activeResume?.resumeData!==sourceData)throw Error('The resume changed while tailoring. Run again using your latest edits.');
-      const draft=buildTailoredDraft(sourceData,review,uuidv4);
-      const title=((activeResume.title||'Resume').replace(/ · Tailored$/,'').slice(0,108)+' · Tailored');
-      savingCopy=true;
-      const {data:created}=await api.post('/resume',{title,templateName:activeResume.templateName,resumeData:draft.resumeData,documentStyle:{...documentStyle}},{timeout:20000});
-      if(!created?._id)throw Error('Could not confirm the saved copy. Check your dashboard before retrying.');
-      const result={id:created._id,sourceId,appliedCount:draft.appliedCount,reviewedCount:review.reviewedPointCount};
-      // If the user navigated away during saving, leave the private copy in their
-      // dashboard rather than forcing navigation or replacing another editor.
-      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId&&get().activeResume?.resumeData===sourceData){
-        set({tailoredCopy:result});
-        return result;
-      }
-      return null;
+    if(jd.length<20||jd.length>30000){set({reviewError:'Paste a job description between 20 and 30,000 characters.'});return false;}
+    const sequence=activeResumeRequestSequence,sourceId=activeResume._id,sourceData=activeResume.resumeData;
+    const snapshot=JSON.parse(JSON.stringify(sourceData));
+    set({isTailoring:true,reviewError:null,generatedBullets:null,reviewSession:null,targetJD:jd});
+    try{
+      const {data}=await api.post('/ai/tailor-resume',{resumeData:snapshot,jobDescription:jd,mode:'recommendations'},{timeout:85000});
+      if(sequence!==activeResumeRequestSequence||get().activeResume?._id!==sourceId||get().activeResume?.resumeData!==sourceData)throw Error('Your resume changed during analysis. Review the latest version again.');
+      const result=validateRecommendations(snapshot,data);
+      set({generatedBullets:result,reviewSession:{resumeId:sourceId,base:snapshot,version:2,history:[],dismissed:[]}});
+      return true;
     }catch(err){
-      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId)set({reviewError:savingCopy&&!err.response?'Could not confirm saving your tailored copy. Check your dashboard before trying again.':err.response?.data?.error||err.response?.data?.message||err.message||'Tailoring failed. Your original resume is unchanged.'});
-      return null;
+      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId)set({reviewError:err.response?.data?.error||err.response?.data?.message||err.message||'Review failed. Your resume is unchanged.'});
+      return false;
     }finally{set({isTailoring:false});}
   },
 

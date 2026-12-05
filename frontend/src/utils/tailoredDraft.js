@@ -13,7 +13,7 @@ const reserved=new Set(['summary','experience','projects','skills','education','
 const field=item=>['description','bulletPoints','text'].find(k=>item?.[k]!=null);
 const lines=v=>Array.isArray(v)?v:typeof v==='string'?v.split(/\r?\n/):[];
 const address=op=>JSON.stringify(op.kind==='text'?['text',op.sectionKey]:op.kind==='skill'?['skill',op.categoryIndex,op.skillIndex]:['bullet',op.sectionKey,op.itemIndex,op.bulletIndex]);
-function sourceInventory(data){
+export function sourceInventory(data){
   const expected=new Map(), groups=new Map();
   const put=(op,source)=>expected.set(address(op),source);
   const lists=['experience','projects'].filter(k=>visible(data,k)).map(k=>[k,'list']);

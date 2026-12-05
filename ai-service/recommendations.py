@@ -61,7 +61,7 @@ async def recommend(call,body):
         for value in values:
             if action!="remove":
                 max_len=2000 if p["kind"]=="text" else 100 if p["kind"]=="skill" else 650
-                if len(value)>max_len or value==source or (p["kind"]!="skill" and canonical(value)==canonical(source)) or any(duplicate(value,x) for x in accepted):continue
+                if len(value)>max_len or (p["kind"]!="bulletAdd" and (value==source or (p["kind"]!="skill" and canonical(value)==canonical(source)))) or any(duplicate(value,x) for x in accepted):continue
                 if p["kind"]=="skill" and skill_key(value)!=skill_key(source):continue
                 if not numeric_safe(evidence if p["kind"]=="text" else source,value,preserve=p["kind"] in ("bullet","bulletAdd")):continue
             accepted.append(value)
@@ -86,9 +86,16 @@ async def recommend(call,body):
             v,verdict=selected
             decisions[p["id"]]={**p,"original":"" if p["kind"]=="bulletAdd" else p["source"],"action":v["action"],"options":options,"reason":v["reason"][:260],"jdQuote":v["jdQuote"],"priority":verdict["impact"],"qualityStatus":"verified"}
     byid={p["id"]:p for p in points}
+    flat_sections={}
     for g in groups.values():
         ids=g["ids"]
+        if g["flat"]:
+            flat_sections.setdefault(g["sectionKey"],[]).extend(ids)
+            continue
         if ids and all(decisions[i]["action"]=="remove" for i in ids):
             decisions[ids[0]]=keep(byid[ids[0]],"Retain at least one original achievement.")
+    for ids in flat_sections.values():
+        if ids and all(decisions[i]["action"]=="remove" for i in ids):
+            decisions[ids[0]]=keep(byid[ids[0]],"Retain at least one original activity.")
     items=[decisions[p["id"]] for p in all_points if p["kind"]!="bulletAdd" or decisions[p["id"]]["action"]=="add"]
     return {"success":True,"reviewVersion":3,"engine":"python","reviewedPointCount":len(points),"items":items,"changedPointCount":sum(p["action"]!="keep" for p in items)}

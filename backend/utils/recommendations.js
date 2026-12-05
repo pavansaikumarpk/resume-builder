@@ -31,7 +31,7 @@ function extraCandidates(data,points,groups){
  const result=[], originals=points.filter(p=>p.kind==='bullet').map(p=>p.source);
  for(const g of groups){
   const item=arr(data[g.sectionKey])[g.itemIndex];
-  if(!item||typeof item!=='object'||data.sections?.some(s=>s.key===g.sectionKey&&s.type==='bullets'))continue;
+  if(!item||typeof item!=='object'||arr(data.sections).some(s=>s?.key===g.sectionKey&&s.type==='bullets'))continue;
   for(const k of ['additionalEvidence','achievements','responsibilities']){
    for(const v of arr(item[k])){
     const source=typeof v==='string'?txt(v):['text','description','content','name'].map(k=>txt(v?.[k])).find(Boolean)||'';
@@ -53,7 +53,6 @@ async function createRecommendations(data,jd,call){
  if(JSON.stringify({context,facts,extras}).length>45000)throw Object.assign(Error('Resume evidence exceeds review limit'),{status:400});
  const batches=await limited(chunks(all,12),batch=>validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:context,facts,points:batch.map(compact)},5500,'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options)));
  const rows=new Map(batches.flatMap(m=>[...m]));
- const byId=new Map(all.map(p=>[p.id,p]));
  const decisions=new Map(),proposals=[];
  const keep=(p,reason)=>({...p,original:p.kind==='bulletAdd'?'':p.source,action:'keep',options:[],reason:txt(reason).slice(0,260),priority:'none'});
  for(const p of all){
@@ -67,7 +66,7 @@ async function createRecommendations(data,jd,call){
   const accepted=[];
   for(const value of values){
    if(r.action!=='remove'){
-    if(value.length>(p.kind==='text'?2000:p.kind==='skill'?100:650)||norm(value)===norm(p.source)&&p.kind!=='skill'||value===p.source||accepted.some(x=>dup(x,value)))continue;
+    if(value.length>(p.kind==='text'?2000:p.kind==='skill'?100:650)||(p.kind!=='bulletAdd'&&(norm(value)===norm(p.source)&&p.kind!=='skill'||value===p.source))||accepted.some(x=>dup(x,value)))continue;
     if(p.kind==='skill'&&skillKey(value)!==skillKey(p.source))continue;
     if(!numericSafe(p.kind==='text'?evidence:p.source,value,p.kind==='bullet'||p.kind==='bulletAdd'))continue;
    }
@@ -98,11 +97,14 @@ async function createRecommendations(data,jd,call){
   if(selected){const {v,verdict}=selected;decisions.set(p.id,{...p,original:p.kind==='bulletAdd'?'':p.source,action:v.action,options,reason:v.reason.slice(0,260),jdQuote:v.jdQuote,priority:verdict.impact,qualityStatus:'verified'});}
  }
  // Preserve at least one source point per entry; removals remain user-controlled.
+ const flatSections=new Map();
  for(const g of groups){
+  if(arr(data.sections).some(s=>s?.key===g.sectionKey&&s.type==='bullets')){flatSections.set(g.sectionKey,[...(flatSections.get(g.sectionKey)||[]),...g.points]);continue;}
   if(g.points.length&&g.points.every(p=>decisions.get(p.id).action==='remove')){
    const p=g.points[0];decisions.set(p.id,keep(p,'Retain at least one original achievement.'));
   }
  }
+ for(const ps of flatSections.values())if(ps.length&&ps.every(p=>decisions.get(p.id).action==='remove'))decisions.set(ps[0].id,keep(ps[0],'Retain at least one original activity.'));
  const items=all.map(p=>decisions.get(p.id)).filter(p=>p.kind!=='bulletAdd'||p.action==='add');
  return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items,changedPointCount:items.filter(p=>p.action!=='keep').length};
 }

@@ -15,8 +15,11 @@ export function validateRecommendations(base,result){
    if(!expected.has(key)||expected.get(key)!==clean(p.original))throw Error('A recommendation did not match its original point.');
    expected.delete(key);count++;
   }
+  if(['keep','remove'].includes(p.action)&&p.options.length)throw Error('Unexpected replacement options.');
   if(p.action!=='keep'){
    changes++;
+   if(p.action==='remove'&&!clean(p.original))throw Error('Invalid removal.');
+   if(p.action==='modify'&&!clean(p.original))throw Error('Invalid replacement.');
    if(p.qualityStatus!=='verified')throw Error('Unverified recommendation.');
    if(['modify','add'].includes(p.action)&&(!p.options.length||p.options.some(v=>!clean(v?.text))))throw Error('Missing replacement text.');
    if(p.action==='add'&&p.kind!=='bulletAdd'&&(p.kind!=='text'||clean(p.original)))throw Error('Invalid addition.');

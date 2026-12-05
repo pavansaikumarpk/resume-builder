@@ -318,7 +318,9 @@ test('rejects incomplete decisions for skills rather than silently omitting a sk
     return mockBySchema(_url, body);
   });
   assert.equal(statusCode, 500);
-  assert.match(payload.error, /missing, duplicate, or invalid skill decisions/i);
+  assert.match(payload.error, /full resume review could not be completed/i);
+  assert.match(payload.error, /No resume content was changed/i);
+  assert.doesNotMatch(payload.error, /missing, duplicate, or invalid skill decisions/i);
 });
 test('includes every plain-string custom bullet in the review', async () => {
   const { statusCode, payload } = await runReview({

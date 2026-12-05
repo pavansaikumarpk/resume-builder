@@ -87,6 +87,8 @@ jobs:
             (cd "$project" && npm audit fix --package-lock-only --ignore-scripts --no-fund) || true
             (cd "$project" && npm audit --omit=dev --audit-level=high) || true
           done
+          (cd frontend && npm install react-router-dom@7.18.7 --package-lock-only --ignore-scripts --no-fund)
+          (cd frontend && npm audit --omit=dev --audit-level=high) || true
           git diff --no-color --unified=0 -- backend/package.json backend/package-lock.json frontend/package.json frontend/package-lock.json | sed 's/^/LOCKPATCH|/'
       - name: Validate repaired dependencies
         run: |

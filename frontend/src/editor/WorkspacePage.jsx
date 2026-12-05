@@ -83,7 +83,7 @@
 //         >
 //           <Sparkles size={14} className={isAiMode ? "text-indigo-600" : "text-slate-400"} />
 //           <span className={`text-xs font-bold tracking-wider uppercase ${isAiMode ? "text-indigo-700" : "text-slate-500"}`}>
-//             AI Co-Pilot
+//             Tailor resume
 //           </span>
 //           <div className={`w-8 h-4 rounded-full p-0.5 transition-colors ${isAiMode ? 'bg-indigo-500' : 'bg-slate-300'}`}>
 //             <div className={`w-3 h-3 bg-white rounded-full shadow-sm transition-transform duration-300 ${isAiMode ? 'translate-x-4' : 'translate-x-0'}`} />
@@ -157,7 +157,7 @@
 
 
 import React, { useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useResumeStore } from '../store/useResumeStore';
 import { EditorPanel } from './EditorPanel';
 import { PreviewPanel } from './PreviewPanel';
@@ -168,12 +168,14 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 export default function WorkspacePage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location=useLocation();
+  const [showTailoredBanner,setShowTailoredBanner]=React.useState(true);
   const { fetchActiveResume, isLoading, activeResume, isSaving, loadError, saveError } = useResumeStore();
   const [isAiMode, setIsAiMode] = React.useState(false);
   const aiPanelRef = useRef(null);
 
   useEffect(() => {
-    if (id) fetchActiveResume(id);
+    if (id) {fetchActiveResume(id);setShowTailoredBanner(true);}
   }, [id, fetchActiveResume]);
 
   const toggleAiMode = () => {
@@ -234,6 +236,12 @@ export default function WorkspacePage() {
         </button>
       </header>
 
+      {showTailoredBanner&&location.state?.tailoredFrom&&activeResume?._id===id&&<div role="status" className="shrink-0 flex flex-wrap items-center gap-2 border-b border-emerald-100 bg-emerald-50 px-4 py-2 text-xs text-emerald-900">
+        <span className="font-semibold">Tailored resume ready.</span>
+        <span>{location.state.tailoredChanges} changes applied · {location.state.tailoredReviewed} points reviewed. Edit or download your new copy.</span>
+        <button type="button" className="ml-auto underline" onClick={()=>navigate('/workspace/'+location.state.tailoredFrom)}>Open original</button>
+        <button type="button" className="px-2" aria-label="Dismiss" onClick={()=>setShowTailoredBanner(false)}>×</button>
+      </div>}
       {/* THREE COLUMN FLEX RESIZABLE WORKSPACE */}
       <div className="flex-1 overflow-hidden">
         <PanelGroup direction="horizontal" autoSaveId="resumn-workspace-layout-v8">

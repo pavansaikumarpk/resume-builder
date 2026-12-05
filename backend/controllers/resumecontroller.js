@@ -48,9 +48,9 @@ const getResumeById = async (req, res) => {
 
 const createResume = async (req, res) => {
     try {
-        const { templateName, resumeData, title } = req.body;
+        const { templateName, resumeData, title, documentStyle } = req.body;
         const safeResumeData = resumeData ?? {};
-        if (!validateResumeObject(safeResumeData) || (templateName !== undefined && !validTemplate(templateName)) || (title !== undefined && typeof title !== 'string')) return res.status(400).json({message:'Invalid resume data.'});
+        if (!validateResumeObject(safeResumeData) || (documentStyle !== undefined && !validateResumeObject(documentStyle)) || (templateName !== undefined && !validTemplate(templateName)) || (title !== undefined && typeof title !== 'string')) return res.status(400).json({message:'Invalid resume data.'});
         
         const name = safeResumeData.personalDetails?.name || safeResumeData.personalInfo?.firstName || 'resume';
         const baseSlug = (typeof name === 'string' ? name : 'resume').toLowerCase().replace(/[^a-z0-9]/g, '-').slice(0,100) || 'resume';
@@ -62,6 +62,7 @@ const createResume = async (req, res) => {
             title: (title || '').trim().slice(0,120) || 'Untitled Resume',
             templateName: templateName || 'jakes-resume',
             resumeData: safeResumeData,
+            ...(documentStyle !== undefined ? {documentStyle} : {}),
             slug, 
             isPublic: false 
         });

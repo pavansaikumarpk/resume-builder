@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import api from '../utils/api';
 import { applyReviewSelection, undoReviewSelection } from '../utils/reviewSession.js';
+import { buildTailoredDraft } from '../utils/tailoredDraft.js';
 import { v4 as uuidv4 } from 'uuid';
 
 const resumeSaveOperations = new Map();
@@ -56,6 +57,7 @@ export const useResumeStore = create((set, get) => ({
   generatedBullets: null,
   reviewSession: null,
   reviewError: null,
+  tailoredCopy: null,
   targetJD: '',
   setTargetJD: (targetJD) => set({targetJD}),
   documentStyle: { 
@@ -181,7 +183,7 @@ export const useResumeStore = create((set, get) => ({
       return false;
     }
 
-    set({ activeResume: null, generatedBullets: null, reviewSession: null, reviewError: null, targetJD: '', generatedCoverLetter: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
+    set({ activeResume: null, generatedBullets: null, reviewSession: null, reviewError: null, tailoredCopy: null, targetJD: '', generatedCoverLetter: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
     try {
       const { data } = await api.get(`/resume/${id}`);
       if (requestSequence !== activeResumeRequestSequence) return false;
@@ -377,91 +379,35 @@ export const useResumeStore = create((set, get) => ({
     }
   },
 
-  generateBulletOptions: async (jdText, tone = 'impact') => {
-    const { activeResume } = get();
-    if (!activeResume?.resumeData) throw new Error('Load a resume before tailoring it.');
-    if (get().isTailoring) return false;
-    set({ isTailoring: true, generatedBullets: null, reviewSession: null, reviewError: null, targetJD: jdText });
+  // Generate a finished, separate private resume. The source is never overwritten.
+  generateTailoredResume: async (jdText) => {
+    const {activeResume, documentStyle}=get();
+    if (!activeResume?.resumeData || get().isTailoring || get().isImporting) return null;
+    const jd=String(jdText||'').trim();
+    if(jd.length<20||jd.length>30000){set({reviewError:'Paste a job description between 20 and 30,000 characters.'});return null;}
+    const sourceId=activeResume._id;
+    const sourceData=activeResume.resumeData;
+    const sequence=activeResumeRequestSequence;
+    set({isTailoring:true,reviewError:null,tailoredCopy:null,targetJD:jd});
     try {
-      const response = await api.post('/ai/tailor-resume', {
-        resumeData: activeResume.resumeData,
-        jobDescription: jdText,
-        tone
-      });
-      if (get().activeResume?._id !== activeResume._id || get().activeResume?.resumeData !== activeResume.resumeData) {
-        throw new Error('The resume changed during analysis. Run the review again for the current version.');
+      const {data:review}=await api.post('/ai/tailor-resume',{resumeData:sourceData,jobDescription:jd,tone:'impact'},{timeout:85000});
+      if(sequence!==activeResumeRequestSequence||get().activeResume?._id!==sourceId||get().activeResume?.resumeData!==sourceData)throw Error('The resume changed while tailoring. Run again using your latest edits.');
+      const draft=buildTailoredDraft(sourceData,review,uuidv4);
+      const title=((activeResume.title||'Resume').replace(/ · Tailored$/,'').slice(0,108)+' · Tailored');
+      const {data:created}=await api.post('/resume',{title,templateName:activeResume.templateName,resumeData:draft.resumeData,documentStyle:{...documentStyle}},{timeout:20000});
+      if(!created?._id)throw Error('Could not confirm the saved copy. Check your dashboard before retrying.');
+      const result={id:created._id,sourceId,appliedCount:draft.appliedCount,reviewedCount:review.reviewedPointCount};
+      // If the user navigated away during saving, leave the private copy in their
+      // dashboard rather than forcing navigation or replacing another editor.
+      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId&&get().activeResume?.resumeData===sourceData){
+        set({tailoredCopy:result});
+        return result;
       }
-      const data = response.data;
-      if (!data?.success || !data?.tailoredData) {
-        throw new Error(data?.error || 'The AI returned an invalid tailoring response.');
-      }
-
-      if (!Array.isArray(data.bulletActions)) {
-        throw new Error('The AI response did not include a complete bullet review.');
-      }
-
-      if (!Array.isArray(data.sectionReviews) || !Array.isArray(data.skillActions)) {
-        throw new Error('The AI response did not include a complete section and skills review.');
-      }
-      const tailoredItems = data.bulletActions.map((entry) => {
-        if (!entry || !Array.isArray(entry.bullets) || !Number.isInteger(entry.itemIndex)) {
-          throw new Error('The AI returned an incomplete section review. Run the Copilot again.');
-        }
-        if (entry.bullets.some((bullet) => !['keep', 'modify', 'remove'].includes(bullet?.action))) {
-          throw new Error('The AI returned an unsupported action for a resume point. Run the Copilot again.');
-        }
-        return {
-          sectionKey: entry.sectionTitle || entry.sectionKey,
-          targetSectionKey: entry.sectionKey,
-          itemTitle: entry.itemTitle || 'Resume entry',
-          itemIndex: entry.itemIndex,
-          bullets: entry.bullets,
-          additions: Array.isArray(entry.additions) ? entry.additions : []
-        };
-      }).filter((entry) => entry.bullets.length || entry.additions.length);
-
-      const sectionReviews = data.sectionReviews;
-      if (sectionReviews.some((item) => !item?.sectionKey || !['keep', 'modify', 'remove', 'add'].includes(item.action))) {
-        throw new Error('The AI returned an incomplete text-section review.');
-      }
-      const skillActions = data.skillActions;
-      if (skillActions.some((item) => !['keep', 'modify', 'remove'].includes(item?.action))) {
-        throw new Error('The AI returned an incomplete skills review.');
-      }
-      const reviewedBulletCount = tailoredItems.reduce((total, item) => total + item.bullets.length, 0);
-      if (reviewedBulletCount !== Number(data.reviewedBulletCount || 0) ||
-          skillActions.length !== Number(data.reviewedSkillCount || 0) ||
-          sectionReviews.length !== Number(data.reviewedTextSectionCount || 0)) {
-        throw new Error('The AI review was incomplete: not every supported resume point received a decision.');
-      }
-
-      set({
-        reviewSession: {resumeId:activeResume._id, base:JSON.parse(JSON.stringify(activeResume.resumeData)), version:data.reviewVersion || 1, history:[], dismissed:[]},
-        generatedBullets: {
-          success: true,
-          reviewVersion: data.reviewVersion || 1,
-          requirements: Array.isArray(data.requirements) ? data.requirements : [],
-          quality: data.quality || null,
-          tailoredItems,
-          sectionReviews,
-          skillActions,
-          skillAdditions: Array.isArray(data.skillAdditions) ? data.skillAdditions : [],
-          changedBulletCount: Number(data.changedBulletCount || 0),
-          reviewedBulletCount,
-          reviewedSkillCount: skillActions.length,
-          reviewedTextSectionCount: sectionReviews.length,
-          reviewedPointCount: Number(data.reviewedPointCount || 0),
-          atsScore: null
-        }
-      });
-      return true;
-    } catch (err) {
-      const message = err.response?.data?.error || err.message || 'Failed to analyze resume.';
-      set({reviewError:message});
-      return false;
-    } finally {
-      set({ isTailoring: false });
-    }
+      return null;
+    }catch(err){
+      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId)set({reviewError:err.response?.data?.error||err.response?.data?.message||err.message||'Tailoring failed. Your original resume is unchanged.'});
+      return null;
+    }finally{set({isTailoring:false});}
   },
 
   generateCoverLetter: async (jdText) => {

@@ -618,7 +618,18 @@ const optimizeBullet = async (req, res) => {
     const rawOutput = await callAIEngineWithRetry(prompt, systemInstruction, { maxTokens: 800 });
     const parsed = extractCleanJSON(rawOutput);
 
-    return res.status(200).json({ success: true, options: parsed.options });
+    const source = String(bulletText).trim();
+    const norm = v => v.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,' ').trim();
+    const numeric = v => (v.match(/\d+(?:[.,]\d+)*(?:\s*%)?/g) || []).map(n=>n.replace(/\s+/g,'')).sort().join('|');
+    const options = [];
+    for (const value of (Array.isArray(parsed.options) ? parsed.options : [])) {
+      if (typeof value !== 'string') continue;
+      const text = value.trim();
+      if (!text || norm(text) === norm(source) || numeric(text) !== numeric(source) || options.some(x=>norm(x)===norm(text))) continue;
+      options.push(text);
+      if (options.length === 3) break;
+    }
+    return res.status(200).json({ success: true, options });
   } catch (error) {
     return res.status(500).json({ success: false, error: "Bullet synthesis failure." });
   }

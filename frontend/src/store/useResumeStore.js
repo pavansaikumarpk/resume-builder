@@ -436,7 +436,7 @@ export const useResumeStore = create((set, get) => ({
       }
 
       set({
-        reviewSession: {resumeId:activeResume._id, base:activeResume.resumeData, version:data.reviewVersion || 1, history:[]},
+        reviewSession: {resumeId:activeResume._id, base:JSON.parse(JSON.stringify(activeResume.resumeData)), version:data.reviewVersion || 1, history:[], dismissed:[]},
         generatedBullets: {
           success: true,
           reviewVersion: data.reviewVersion || 1,
@@ -483,6 +483,12 @@ export const useResumeStore = create((set, get) => ({
     const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...op,newId:uuidv4(),newCategoryId:uuidv4()});
     if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});}
     return result;
+  },
+  toggleReviewDismissed: (id) => {
+    const session=get().reviewSession;
+    if(!session||session.history.some(h=>h.id===id)) return;
+    const dismissed=session.dismissed||[];
+    set({reviewSession:{...session,dismissed:dismissed.includes(id)?dismissed.filter(x=>x!==id):[...dismissed,id]}});
   },
   undoReviewChange: () => {
     const {activeResume,reviewSession,updateResumeData}=get();

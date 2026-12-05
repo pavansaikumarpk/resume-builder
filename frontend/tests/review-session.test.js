@@ -48,3 +48,13 @@ test('duplicate skill across categories is rejected',()=>{
   const base={skills:[{category:'Languages',items:[{name:'Python'}]},{category:'Tools',items:[]}]};
   assert.equal(applyReviewSelection(base,session(base),{id:'a',kind:'skillAdd',action:'add',category:'Tools',value:'Python'}).ok,false);
 });
+
+test('skill alias addition across categories is rejected',()=>{
+  const base={skills:[{category:'Backend',items:[{name:'REST API'}]}]};
+  assert.equal(applyReviewSelection(base,session(base),{id:'a',kind:'skillAdd',action:'add',category:'Web',value:'REST APIs'}).ok,false);
+});
+test('applying a previously skipped recommendation clears its skipped state',()=>{
+  const base={experience:[{description:['First','Second']}]};
+  const r=applyReviewSelection(base,{...session(base),dismissed:['a']},op('a',{bulletIndex:0,original:'First'}));
+  assert.equal(r.ok,true);assert.deepEqual(r.session.dismissed,[]);
+});

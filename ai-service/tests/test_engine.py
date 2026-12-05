@@ -1,7 +1,7 @@
 import json
 import unittest
 from engine import dispatch, indexed, InvalidReview
-from review import inventory, duplicate, numeric_safe
+from review import inventory, duplicate, numeric_safe, skill_key
 import app
 
 JD="Required Python and REST APIs. Preferred Kubernetes experience."
@@ -12,12 +12,14 @@ def result_mock(override=None, verify=None):
         if tokens==1800:
             return {"requirements":[{"quote":"Python","priority":"required","kind":"skill"},{"quote":"REST APIs","priority":"required","kind":"skill"},{"quote":"Kubernetes","priority":"preferred","kind":"skill"},{"quote":"Invented requirement","priority":"required","kind":"skill"}]}
         if tokens==3800:
+            assert payload["jobDescription"]==JD
             points=payload["points"]
             if override:
                 value=override(points)
                 if value is not None:return {"decisions":value}
             return {"decisions":[{"id":p["id"],"action":"keep","text":"","reason":"Retain the existing evidence.","requirementIds":["R1"]} for p in points]}
         if tokens==2200:
+            assert payload["jobDescription"]==JD and "otherProposedChanges" in payload
             return {"verdicts":[{"id":p["id"],"approved":verify(p) if verify else True,"reason":"Checked against source and target."} for p in payload["proposals"]]}
         raise AssertionError("Unexpected call")
     return mock
@@ -65,9 +67,10 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_duplicate_rewrite_across_projects_and_experience_withheld(self):
         def rewrite(points):
-            return [{"id":p["id"],"action":"modify","text":"Built and tested REST APIs with Python","reason":"Matches APIs","requirementIds":["R2"]} if p["kind"]=="bullet" and p["source"]=="Wrote Python services" else {"id":p["id"],"action":"keep","reason":"Keep","requirementIds":[]} for p in points]
-        r=await dispatch(result_mock(rewrite),"tailor",{"jobDescription":JD,"resumeData":{"summary":"Developer","experience":[{"description":["Wrote Python services"]}],"projects":[{"description":["Built and tested REST APIs with Python"]}]}})
+            return [{"id":p["id"],"action":"modify","text":"Built and tested REST APIs with Python","reason":"Matches APIs","requirementIds":["R2"]} if p["kind"]=="bullet" and p["source"]=="Wrote REST APIs with Python" else {"id":p["id"],"action":"keep","reason":"Keep","requirementIds":[]} for p in points]
+        r=await dispatch(result_mock(rewrite),"tailor",{"jobDescription":JD,"resumeData":{"summary":"Developer","experience":[{"description":["Wrote REST APIs with Python"]}],"projects":[{"description":["Built and tested REST APIs with Python"]}]}})
         self.assertEqual(r["bulletActions"][0]["bullets"][0]["qualityStatus"],"withheld")
+        self.assertIn("duplicate",r["bulletActions"][0]["bullets"][0]["reason"])
 
     async def test_independent_verifier_can_reject(self):
         def rewrite(points):
@@ -87,8 +90,10 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([b["action"] for b in r["bulletActions"][0]["bullets"]],["keep","remove"])
 
     async def test_bullet_variations_reject_unsupported_numbers_and_duplicates(self):
-        async def mock(*args):
-            return {"options":["Implemented REST APIs for 20 users","Implemented REST APIs for 20 users","Implemented REST APIs for 900 users"]}
+        async def mock(system,prompt,tokens):
+            if tokens==1200:
+                return {"options":["Implemented REST APIs for 20 users","Implemented REST APIs for 20 users","Implemented REST APIs for 900 users"]}
+            return {"verdicts":[{"id":"V1","approved":True,"reason":"Preserves the source fact."}]}
         result=await dispatch(mock,"bullet",{"bulletText":"Built REST APIs for 20 users"})
         self.assertEqual(result["options"],["Implemented REST APIs for 20 users"])
 
@@ -98,3 +103,36 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("Built APIs",prompt)
             return {"summary":"Built APIs"}
         self.assertEqual(await dispatch(mock,"import",{"sourceLines":[{"page":1,"line":1,"text":"Built APIs"}]}),{"summary":"Built APIs"})
+
+
+    async def test_missing_decisions_repaired_without_dropping_points(self):
+        attempts=0
+        def repair(points):
+            nonlocal attempts
+            attempts+=1
+            if attempts==1:
+                return []
+            return None
+        r=await dispatch(result_mock(repair),"tailor",{"jobDescription":JD,"resumeData":{"summary":"Python developer"}})
+        self.assertEqual(attempts,2)
+        self.assertEqual(r["reviewedPointCount"],1)
+
+    async def test_new_bullet_requires_distinct_same_entry_evidence(self):
+        r=await dispatch(result_mock(),"tailor",{"jobDescription":JD,"resumeData":{"summary":"Developer","projects":[{"name":"App","description":["Built REST APIs"],"additionalEvidence":["Tested Python scripts with fixtures","Built REST APIs"]}]}})
+        additions=r["bulletActions"][0]["additions"]
+        self.assertEqual(len(additions),1)
+        self.assertEqual(additions[0]["text"],"Tested Python scripts with fixtures")
+
+    async def test_aliases_prevent_duplicate_skills(self):
+        r=await dispatch(result_mock(),"tailor",{"jobDescription":JD,"resumeData":{"summary":"Developer","projects":[{"description":["Built REST APIs"]}],"skills":[{"category":"Backend","items":[{"name":"REST API"}]}]}})
+        self.assertEqual(r["skillAdditions"],[])
+        self.assertNotEqual(skill_key("Java"),skill_key("JavaScript"))
+        self.assertNotEqual(skill_key("C++"),skill_key("C#"))
+
+    async def test_single_bullet_verifier_rejects_fabricated_skill(self):
+        async def mock(system,prompt,tokens):
+            if tokens==1200:
+                return {"options":["Implemented APIs with Kubernetes"]}
+            return {"verdicts":[{"id":"V1","approved":False,"reason":"Kubernetes not in source."}]}
+        r=await dispatch(mock,"bullet",{"bulletText":"Built APIs","jobDescription":JD})
+        self.assertEqual(r["options"],[])

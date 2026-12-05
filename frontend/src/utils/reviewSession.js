@@ -4,6 +4,10 @@ const clean = v => typeof v === 'string' ? v.trim() : '';
 const read = v => typeof v === 'string' ? clean(v) : clean(v?.text || v?.description || v?.content || v?.name);
 const legacyRead = v => read(v).replace(/^\s*[•*-]\s*/, '');
 const norm = v => read(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
+const skillKey = v => {
+  const k=clean(v).normalize('NFKC').toLowerCase().replace(/[\s._-]+/g,'');
+  return ({js:'javascript',ts:'typescript',reactjs:'react',postgres:'postgresql',restapis:'restapi',restfulapi:'restapi',restfulapis:'restapi',node:'nodejs'})[k] || k;
+};
 const eq = (a,b) => JSON.stringify(a) === JSON.stringify(b);
 const field = item => ['description','bulletPoints','text'].find(k => item?.[k] !== undefined) || 'description';
 const list = value => Array.isArray(value) ? [...value] : typeof value === 'string' ? value.split(/\r?\n/) : [];
@@ -85,7 +89,7 @@ export function applyReviewSelection(data,session,op) {
   } else if (op.kind==='skill'||op.kind==='skillAdd') {
     const rows=list(before);
     if (op.kind==='skillAdd') {
-      if (allSkillNames(rows).some(n=>norm(n)===norm(value))) return fail('That skill is already present.');
+      if (allSkillNames(rows).some(n=>skillKey(n)===skillKey(value))) return fail('That skill is already present.');
       const category=clean(op.category)||'Relevant skills';
       const i=rows.findIndex(c=>typeof c==='object'&&clean(c?.category).toLowerCase()===category.toLowerCase());
       const item={id:op.newId,name:value};
@@ -99,7 +103,7 @@ export function applyReviewSelection(data,session,op) {
       if (typeof original==='string') {
         if (j!==0||clean(original)!==clean(op.original)||clean(current)!==clean(original)) return fail('The original skill has changed.');
         if (op.action==='remove') {rows.splice(liveI,1);meta={categoryRemoved:true,categoryIndex:i};}
-        else {if (allSkillNames(rows).some(n=>norm(n)===norm(value)&&norm(n)!==norm(original))) return fail('That skill is already present.');rows[liveI]=value;}
+        else {if (allSkillNames(rows.filter((_,idx)=>idx!==liveI)).some(n=>skillKey(n)===skillKey(value))) return fail('That skill is already present.');rows[liveI]=value;}
       } else {
         const currentItems=list(current?.items);
         const originalName=skillName(list(original?.items)[j]);
@@ -107,7 +111,7 @@ export function applyReviewSelection(data,session,op) {
         if (!originalName||originalName!==clean(op.original)||skillName(currentItems[liveJ])!==originalName) return fail('The original skill has changed.');
         if (op.action==='remove') {currentItems.splice(liveJ,1);meta={skillRemoved:true,categoryIndex:i,skillIndex:j};}
         else {
-          if (allSkillNames(rows).some(n=>norm(n)===norm(value)&&norm(n)!==norm(originalName))) return fail('That skill is already present.');
+          if (allSkillNames(rows.map((c,idx)=>idx===liveI?{...c,items:currentItems.filter((_,jdx)=>jdx!==liveJ)}:c)).some(n=>skillKey(n)===skillKey(value))) return fail('That skill is already present.');
           currentItems[liveJ]=typeof currentItems[liveJ]==='object'?{...currentItems[liveJ],name:value}:value;
         }
         // Keep empty category until the user removes it; original category indexes stay stable.
@@ -117,7 +121,7 @@ export function applyReviewSelection(data,session,op) {
     after=rows;
   } else return fail('Unknown recommendation.');
   if (eq(after,before)) return fail('No change is needed.');
-  return {ok:true,data:{...data,[key]:after},session:{...session,history:[...history,{id:op.id,key,before,after,meta}]}};
+  return {ok:true,data:{...data,[key]:after},session:{...session,dismissed:(session.dismissed||[]).filter(id=>id!==op.id),history:[...history,{id:op.id,key,before,after,meta}]}};
 }
 
 export function undoReviewSelection(data,session) {

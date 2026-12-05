@@ -1,0 +1,16 @@
+# Python AI migration (staged)
+React and Express remain the public interface; FastAPI implements tailoring, bullet variations, skill grouping, and AI-assisted import structuring. The existing Node PDF extraction/normalization and MongoDB authentication/usage persistence remain. Legacy JS AI is retained as a temporary rollback path. It is not a fallback on individual Python errors (avoids duplicate provider calls). Provider model output is advisory and must be reviewed; factual accuracy cannot be guaranteed by prompts.
+
+## Setup
+Deploy ai-service/Dockerfile on a Python/container-capable host. Do not expose it without HTTPS/private networking. Configure GROQ_API_KEY and a shared AI_SERVICE_TOKEN of at least 32 random characters in hosting secrets, not source. The Node gateway accepts HTTPS or HTTP loopback only. Set AI_SERVICE_URL (origin of the service), AI_SERVICE_TOKEN (same value), AI_ENGINE=python on the Node host only after staging passes. No MongoDB URI or JWT signing key is required in Python. Keep the original Groq configuration for rollback. Do not add a CORS policy to the private service. The existing Hostinger Node plan may require a separate runtime; no hosting changes have been made.
+
+## Test and release
+- Run Python tests and existing Node/frontend CI; review dependency audit and resolve findings before promotion.
+- Verify real provider outputs on fictional resumes including summary, custom sections, all decision types, PDF fallback, authentication, usage counts and error states.
+- Benchmark p50/p95 login and tailoring with representative loads and connection regions. No zero-latency claim.
+- Verify routes, accessibility and mobile layout in browser. Confirm login works with existing passwords and Google accounts.
+- Roll back by unsetting AI_ENGINE and redeploying Node; no DB schema changes.
+- Existing users remain on JS until explicitly configured. No production data or credentials needed for mock tests.
+
+## Known limitations
+The new provider uses JSON-object mode with explicit index validation, not the previous strict provider JSON schemas. Full parity must be verified before cutover; missing/duplicate decisions cause failure rather than applying partial updates. PDF extraction itself is still Node. Python uses Groq only, including import. Authentication security improvements are targeted, not a full penetration test. Dependency audit reports findings but does not automatically update lockfiles. No live latency measurements.

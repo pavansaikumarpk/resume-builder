@@ -18,11 +18,9 @@ const protect = async (req, res, next) => {
     // 3. Verify the token
     if (token) {
         try {
-            if (!process.env.JWT_SECRET) {
+            if (!process.env.JWT_SECRET) return res.status(503).json({message:'Authentication unavailable'});
 
-            }
-
-            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] });
             req.user = await User.findById(decoded.id).select('-password');
 
             if (!req.user) {

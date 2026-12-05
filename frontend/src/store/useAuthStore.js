@@ -18,7 +18,7 @@ export const useAuthStore = create((set) => ({
   login: async (email, password) => {
     set({ isLoading: true });
     try {
-      const { data } = await api.post('/auth/login', { email, password });
+      const { data } = await api.post('/auth/login', { email, password }, { timeout: 20000 });
       
       // 🚀 CRITICAL FIX: Save BOTH userInfo and token
       localStorage.setItem('userInfo', JSON.stringify(data));
@@ -28,14 +28,14 @@ export const useAuthStore = create((set) => ({
       return { success: true };
     } catch (error) {
       set({ isLoading: false });
-      return { success: false, message: error.response?.data?.message || 'Server is waking up. Please try again in 30 seconds.' };
+      return { success: false, message: error.response?.data?.message || 'Could not sign in. Check your connection and try again.' };
     }
   },
 
   signup: async (username, email, password) => {
     set({ isLoading: true });
     try {
-      const { data } = await api.post('/auth/signup', { username, email, password });
+      const { data } = await api.post('/auth/signup', { username, email, password }, { timeout: 20000 });
       
       // 🚀 CRITICAL FIX: Save BOTH userInfo and token
       localStorage.setItem('userInfo', JSON.stringify(data));
@@ -45,14 +45,14 @@ export const useAuthStore = create((set) => ({
       return { success: true };
     } catch (error) {
       set({ isLoading: false });
-      return { success: false, message: error.response?.data?.message || 'Server is waking up. Please try again in 30 seconds.' };
+      return { success: false, message: error.response?.data?.message || 'Could not sign in. Check your connection and try again.' };
     }
   },
 
   googleAuth: async (token) => {
     set({ isLoading: true });
     try {
-      const { data } = await api.post('/auth/google', { token });
+      const { data } = await api.post('/auth/google', { token }, { timeout: 20000 });
       
       // 🚀 CRITICAL FIX: Save BOTH userInfo and token
       localStorage.setItem('userInfo', JSON.stringify(data));

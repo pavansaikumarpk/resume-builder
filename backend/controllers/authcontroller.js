@@ -3,6 +3,9 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
 
+let googleClient;
+const getGoogleClient = () => googleClient ||= new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+
 const generateToken = (id) => {
     if (!process.env.JWT_SECRET) {
         throw new Error('JWT_SECRET is not configured');
@@ -10,6 +13,7 @@ const generateToken = (id) => {
 
     return jwt.sign({ id }, process.env.JWT_SECRET, {
         expiresIn: '30d',
+        algorithm: 'HS256',
     });
 };
 
@@ -34,8 +38,8 @@ const registerUser = async (req, res) => {
         return res.status(400).json({ message: 'Please enter a valid email address.' });
     }
 
-    if (password.length < 6) {
-        return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+    if (password.length < 6 || Buffer.byteLength(password, 'utf8') > 72) {
+        return res.status(400).json({ message: 'Password must be at least 6 characters and at most 72 UTF-8 bytes.' });
     }
 
     try {
@@ -58,7 +62,7 @@ const registerUser = async (req, res) => {
             token: generateToken(user._id),
         });
     } catch (error) {
-        console.error('Registration Error:', error);
+        console.error('Registration Error:', error.code || error.name);
         return res.status(500).json({ message: 'Server error during registration.' });
     }
 };
@@ -72,9 +76,9 @@ const loginUser = async (req, res) => {
     }
 
     try {
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email }).select('_id username email password authProvider');
 
-        if (user && (await user.matchPassword(password))) {
+        if (user && user.authProvider !== 'google' && (await user.matchPassword(password))) {
             return res.json({
                 _id: user._id,
                 username: user.username,
@@ -85,7 +89,7 @@ const loginUser = async (req, res) => {
 
         return res.status(401).json({ message: 'Invalid email or password.' });
     } catch (error) {
-        console.error('Login Error:', error);
+        console.error('Login Error:', error.code || error.name);
         return res.status(500).json({ message: 'Server error during login.' });
     }
 };
@@ -103,7 +107,7 @@ const googleAuth = async (req, res) => {
             return res.status(500).json({ message: 'Google authentication is not configured on the server.' });
         }
 
-        const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
+        const client = getGoogleClient();
         const ticket = await client.verifyIdToken({
             idToken: token,
             audience: process.env.GOOGLE_CLIENT_ID,
@@ -138,7 +142,7 @@ const googleAuth = async (req, res) => {
             token: generateToken(user._id),
         });
     } catch (error) {
-        console.error('Google Authentication Error:', error);
+        console.error('Google Authentication Error:', error.code || error.name);
         return res.status(401).json({ message: 'Google authentication failed.' });
     }
 };

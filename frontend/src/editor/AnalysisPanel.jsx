@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Sparkles, Loader2, RotateCcw, Check, Undo2, ChevronDown, Target, AlertCircle } from 'lucide-react';
 import { useResumeStore } from '../store/useResumeStore';
+import { EvidenceCoach } from './EvidenceCoach';
 
 const labels={keep:'Keep',modify:'Improve',remove:'Remove',add:'Add'};
 const styles={keep:'bg-emerald-50 text-emerald-700',modify:'bg-amber-50 text-amber-800',remove:'bg-red-50 text-red-700',add:'bg-sky-50 text-sky-800'};
 const badge=(action,withheld)=>withheld?'bg-zinc-100 text-zinc-600':styles[action];
+const rank=item=>({high:3,medium:2,low:1})[item.priority]||0;
+const fitLabel={demonstrated:'Demonstrated in resume',transferable:'Related experience',listed:'Mentioned / listed',unclear:'Evidence unclear'};
 const inputClass='w-full rounded-lg border border-zinc-200 bg-white p-2.5 text-sm leading-relaxed text-zinc-900 focus:outline-none focus:ring-2 focus:ring-sky-200';
 
 function Recommendation({item,applied,dismissed,edited,setEdited,apply,skip,requirements}) {
@@ -15,7 +18,7 @@ function Recommendation({item,applied,dismissed,edited,setEdited,apply,skip,requ
   return <article className="rounded-xl border border-zinc-200 bg-white p-3 space-y-2.5">
     <div className="flex items-center justify-between gap-2">
       <span className={'rounded-md px-2 py-1 text-[11px] font-semibold '+badge(item.action,withheld)}>{withheld?'Retained · quality check':labels[item.action]}</span>
-      {applied&&<span className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><Check size={12}/> Applied</span>}{dismissed&&!applied&&<span className="text-xs text-zinc-500">Skipped</span>}
+      {item.priority==="high"&&!applied&&<span className="text-[10px] font-semibold text-sky-800">High priority</span>}{applied&&<span className="flex items-center gap-1 text-xs font-semibold text-emerald-700"><Check size={12}/> Applied</span>}{dismissed&&!applied&&<span className="text-xs text-zinc-500">Skipped</span>}
     </div>
     {item.original&&<div><p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Original</p><p className="mt-1 text-sm leading-relaxed whitespace-pre-wrap text-zinc-800 break-words">{item.original}</p></div>}
     {['modify','add'].includes(item.action)&&<div>
@@ -25,6 +28,7 @@ function Recommendation({item,applied,dismissed,edited,setEdited,apply,skip,requ
     {item.evidence&&<div className="rounded-md bg-zinc-50 p-2"><p className="text-[10px] font-semibold text-zinc-500">Source evidence</p><p className="mt-1 text-xs text-zinc-700 break-words">{item.evidence}</p></div>}
     {related.length>0&&<div className="flex flex-wrap gap-1">{related.map(r=><span key={r.id} className="max-w-full break-words rounded-md bg-sky-50 px-2 py-1 text-[11px] text-sky-800">{r.quote}{r.priority==='required'?' · required':''}</span>)}</div>}
     {item.reason&&<p className="text-xs leading-relaxed text-zinc-600 break-words">{item.reason}</p>}
+    {item.verificationReason&&item.verificationReason!==item.reason&&<p className="text-[11px] text-zinc-500"><strong>Quality check:</strong> {item.verificationReason}</p>}
     {actionable&&<div className="flex gap-2"><button type="button" disabled={applied} onClick={apply} className={'w-full rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 '+(item.action==='remove'?'border border-red-200 text-red-700 hover:bg-red-50':'bg-cyan-700 text-white hover:bg-cyan-800')}>{applied?'Applied':item.action==='remove'?'Remove this point':item.action==='add'?'Add to resume':'Apply improvement'}</button>{!applied&&<button type="button" onClick={skip} className="shrink-0 rounded-lg border border-zinc-200 px-2 py-2 text-xs font-medium text-zinc-600">{dismissed?'Restore':'Skip'}</button>}</div>}
   </article>;
 }
@@ -45,6 +49,7 @@ export const AnalysisPanel=()=>{
   const [edited,setEdited]=useState({});
   const [error,setError]=useState('');
   const [showJD,setShowJD]=useState(false);
+  const [coachId,setCoachId]=useState(null);
   const requirements=generated?.requirements||[];
   const applied=useMemo(()=>new Set(session?.history?.map(h=>h.id)||[]),[session]);
   const groups=useMemo(()=>{
@@ -70,7 +75,7 @@ export const AnalysisPanel=()=>{
   const start=async()=>{
     setError('');
     if(jd.trim().length<20||jd.length>30000){setError('Paste a job description between 20 and 30,000 characters.');return;}
-    setEdited({});setFilter('changes');setShowJD(false);
+    setEdited({});setFilter('changes');setShowJD(false);setCoachId(null);
     await generate(jd,'impact');
   };
   const onApply=item=>{
@@ -81,7 +86,7 @@ export const AnalysisPanel=()=>{
   return <div className="h-full flex flex-col bg-[#fbfdff] font-sans">
     <header className="shrink-0 border-b border-zinc-200 bg-white p-3">
       <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><Sparkles size={17} className="text-cyan-700"/><h2 className="text-sm font-bold text-zinc-900">AI Resume Copilot</h2></div>
-      {generated&&<button type="button" onClick={()=>{reset();setError('');setEdited({});}} className="flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1.5 text-xs font-medium"><RotateCcw size={12}/> New review</button>}</div>
+      {generated&&<button type="button" onClick={()=>{reset();setError('');setEdited({});setCoachId(null);}} className="flex items-center gap-1 rounded-lg border border-zinc-200 px-2 py-1.5 text-xs font-medium"><RotateCcw size={12}/> New review</button>}</div>
       <p className="mt-1 text-[11px] text-zinc-500">Target the job. Keep your facts. Approve every change.</p>
     </header>
     {(error||reviewError)&&<div role="alert" className="shrink-0 flex gap-2 border-b border-red-100 bg-red-50 p-3 text-xs text-red-800"><AlertCircle size={15} className="shrink-0"/><span>{error||reviewError}</span></div>}
@@ -106,18 +111,24 @@ export const AnalysisPanel=()=>{
         </div>
         {requirements.length>0&&<details className="rounded-xl border border-zinc-200 bg-white p-3" open>
           <summary className="cursor-pointer text-sm font-semibold">Job requirements & original evidence</summary>
-          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">AI-interpreted JD priorities; evidence uses direct phrase matches, not an ATS score. Similar experience may use other wording.</p>
+          <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">AI-assessed fit based on original resume excerpts, not proof of qualification or an ATS score.</p>
           <div className="mt-3 space-y-2">{requirements.map(r=><details key={r.id} className="rounded-lg bg-zinc-50 p-2">
             <summary className="cursor-pointer text-xs font-medium text-zinc-800 break-words">{r.quote} <span className="text-[10px] text-zinc-500">· {r.priority}</span></summary>
-            {r.directEvidence?.length?<div className="mt-2 space-y-1">{r.directEvidence.map((e,i)=><p key={i} className="text-[11px] text-zinc-600 break-words"><strong>{e.label||'Resume evidence'}:</strong> {e.quote}</p>)}</div>:<p className="mt-1 text-[11px] text-amber-800">No direct phrase found. If you have real experience with this requirement, add the actual task, tools and result. Do not claim it just to match the JD.</p>}
+            <p className="mt-1 text-[11px] font-medium text-zinc-700">{r.assessment?fitLabel[r.assessment.status]:'Fit assessment unavailable'}</p>
+            {r.assessment?.reason&&<p className="mt-1 text-[11px] text-zinc-600 break-words">{r.assessment.reason}</p>}
+            {(r.assessment?.evidence?.length?r.assessment.evidence:r.directEvidence||[]).map((e,i)=><p key={i} className="mt-1 text-[11px] text-zinc-600 break-words"><strong>{e.label||'Resume evidence'}:</strong> {e.quote}</p>)}
+            {(!r.assessment||r.assessment.status!=='demonstrated')&&<button type="button" onClick={()=>setCoachId(coachId===r.id?null:r.id)} className="mt-2 text-xs font-semibold text-sky-800 underline">Supply relevant experience (if you have it)</button>}
+            {coachId===r.id&&<EvidenceCoach key={r.id} requirement={r} jd={jd} onClose={()=>setCoachId(null)}/>}
+          
           </details>)}</div>
         </details>}
         <nav aria-label="Recommendation filter" className="sticky top-0 z-10 grid grid-cols-2 gap-1 rounded-lg border border-zinc-200 bg-white p-1">
           {[['changes','Pending '+pending],['all','All '+items.length],['kept','Kept '+kept],['skipped','Skipped '+skipped.size]].map(([id,label])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={'rounded-md px-1 py-2 text-[11px] font-semibold '+(filter===id?'bg-zinc-900 text-white':'text-zinc-600 hover:bg-zinc-50')}>{label}</button>)}
         </nav>
         {!items.some(visible)&&<p className="rounded-xl border border-zinc-200 bg-white p-3 text-xs text-zinc-600">{filter==='changes'?'No pending changes. Check all reviewed points and the job requirements.':'No items in this view.'}</p>}
-        {groups.map(g=>{
+        {(filter==='changes'?[...groups].sort((a,b)=>Math.max(0,...b.items.filter(visible).map(rank))-Math.max(0,...a.items.filter(visible).map(rank))):groups).map(g=>{
           const list=g.items.filter(visible);
+          if(filter==='changes')list.sort((a,b)=>rank(b)-rank(a));
           if(!list.length)return null;
           return <section key={g.id} className="space-y-2">
             <div className="border-b border-zinc-200 pb-2"><h3 className="text-xs font-bold text-zinc-800">{g.title}</h3>{g.subtitle&&<p className="text-[11px] text-zinc-500 break-words">{g.subtitle}</p>}</div>

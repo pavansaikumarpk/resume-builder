@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyReviewSelection,undoReviewSelection} from '../src/utils/reviewSession.js';
+import {applyReviewSelection,undoReviewSelection,reviewEvidenceTargets} from '../src/utils/reviewSession.js';
 const session=base=>({base,version:2,history:[]});
 const op=(id,overrides)=>({id,kind:'bullet',sectionKey:'experience',itemIndex:0,action:'remove',...overrides});
 test('blank lines and removing first point do not shift later recommendation',()=>{
@@ -57,4 +57,15 @@ test('applying a previously skipped recommendation clears its skipped state',()=
   const base={experience:[{description:['First','Second']}]};
   const r=applyReviewSelection(base,{...session(base),dismissed:['a']},op('a',{bulletIndex:0,original:'First'}));
   assert.equal(r.ok,true);assert.deepEqual(r.session.dismissed,[]);
+});
+
+test('evidence coach lists named visible entries only',()=>{
+  const base={experience:[{company:'Hidden employer'}],projects:[{name:'Visible project'},{name:''}],sections:[{key:'projects',title:'Projects'}]};
+  assert.deepEqual(reviewEvidenceTargets(base),[{id:'projects:0',sectionKey:'projects',itemIndex:0,label:'Projects: Visible project'}]);
+});
+test('confirmed evidence attaches to chosen entry and supports undo',()=>{
+  const base={projects:[{name:'One',description:['Original one']},{name:'Two',description:['Original two']}]};
+  const r=applyReviewSelection(base,session(base),{id:'evidence-R1-projects:1',kind:'bulletAdd',sectionKey:'projects',itemIndex:1,action:'add',value:'Tested Python scripts with fixtures'});
+  assert.equal(r.ok,true);assert.deepEqual(r.data.projects[0],base.projects[0]);assert.deepEqual(r.data.projects[1].description,['Original two','Tested Python scripts with fixtures']);
+  assert.deepEqual(undoReviewSelection(r.data,r.session).data,base);
 });

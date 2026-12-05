@@ -1,7 +1,7 @@
 import json
 import unittest
 from engine import dispatch, indexed, InvalidReview
-from review import inventory, duplicate, numeric_safe, skill_key
+from review import inventory, duplicate, numeric_safe, skill_key, assess_requirements
 import app
 
 JD="Required Python and REST APIs. Preferred Kubernetes experience."
@@ -11,6 +11,8 @@ def result_mock(override=None, verify=None):
         payload=json.loads(prompt)
         if tokens==1800:
             return {"requirements":[{"quote":"Python","priority":"required","kind":"skill"},{"quote":"REST APIs","priority":"required","kind":"skill"},{"quote":"Kubernetes","priority":"preferred","kind":"skill"},{"quote":"Invented requirement","priority":"required","kind":"skill"}]}
+        if tokens==3000:
+            return {"assessments":[{"id":r["id"],"status":"unclear","reason":"No explicit example selected.","evidence":[]} for r in payload["requirements"]]}
         if tokens==3800:
             assert payload["jobDescription"]==JD
             points=payload["points"]
@@ -20,7 +22,7 @@ def result_mock(override=None, verify=None):
             return {"decisions":[{"id":p["id"],"action":"keep","text":"","reason":"Retain the existing evidence.","requirementIds":["R1"]} for p in points]}
         if tokens==2200:
             assert payload["jobDescription"]==JD and "otherProposedChanges" in payload
-            return {"verdicts":[{"id":p["id"],"approved":verify(p) if verify else True,"reason":"Checked against source and target."} for p in payload["proposals"]]}
+            return {"verdicts":[{"id":p["id"],"approved":verify(p) if verify else True,"reason":"Checked against source and target.","impact":"high"} for p in payload["proposals"]]}
         raise AssertionError("Unexpected call")
     return mock
 
@@ -35,7 +37,7 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
             await dispatch(never,"tailor",{"jobDescription":"short","resumeData":{}})
 
     async def test_full_coverage_preserves_raw_indexes_and_private_content(self):
-        resume={"summary":"Python developer","experience":[{"company":"Acme","description":["Built REST APIs","","• Used Python",{"text":"Tested services"}]}],"projects":[{"name":"App","description":"Wrote tests\n\nShipped a demo"}],"skills":[{"category":"Languages","items":[{"name":"Python"},""]}],"education":[{"degree":"B.Tech"}],"personalInfo":{"email":"private@example.org"},"custom_1":[{"date":"2025","text":"Mentored peers"}],"sections":[{"key":"custom_1","isCustom":True,"type":"bullets","title":"Activities"}]}
+        resume={"summary":"Python developer","experience":[{"company":"Acme","description":["Built REST APIs","","• Used Python",{"text":"Tested services"}]}],"projects":[{"name":"App","description":"Wrote tests\n\nShipped a demo"}],"skills":[{"category":"Languages","items":[{"name":"Python"},""]}],"education":[{"degree":"B.Tech"}],"personalInfo":{"email":"private@example.org"},"custom_1":[{"date":"2025","text":"Mentored peers"}],"sections":[{"key":"summary"},{"key":"experience"},{"key":"projects"},{"key":"skills"},{"key":"education"},{"key":"custom_1","isCustom":True,"type":"bullets","title":"Activities"}]}
         mock=result_mock()
         async def checked(system,prompt,tokens):
             self.assertNotIn("private@example.org",prompt)
@@ -136,3 +138,44 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
             return {"verdicts":[{"id":"V1","approved":False,"reason":"Kubernetes not in source."}]}
         r=await dispatch(mock,"bullet",{"bulletText":"Built APIs","jobDescription":JD})
         self.assertEqual(r["options"],[])
+
+
+    async def test_hidden_sections_not_sent_to_model(self):
+        resume={"summary":"Hidden summary","experience":[{"description":["Hidden achievement"]}],"projects":[{"name":"Visible","description":["Built Python scripts"]}],"sections":[{"key":"projects"}]}
+        mock=result_mock()
+        async def checked(system,prompt,tokens):
+            self.assertNotIn("Hidden achievement",prompt)
+            self.assertNotIn("Hidden summary",prompt)
+            return await mock(system,prompt,tokens)
+        r=await dispatch(checked,"tailor",{"jobDescription":JD,"resumeData":resume})
+        self.assertEqual(r["reviewedPointCount"],1)
+        self.assertEqual(r["skillAdditions"],[])
+        self.assertEqual(r["sectionReviews"],[])
+
+    async def test_fit_source_must_be_real_and_listing_is_not_demonstration(self):
+        requirements=[{"id":"R1","quote":"Python"},{"id":"R2","quote":"Kubernetes"}]
+        context=[{"id":"P1","kind":"skill","source":"Python","category":"Languages"}]
+        async def mock(*args):
+            return {"assessments":[{"id":"R1","status":"demonstrated","reason":"Python skill listed","evidence":[{"sourceId":"P1","quote":"Python"}]},{"id":"R2","status":"demonstrated","reason":"Invented","evidence":[{"sourceId":"P1","quote":"Managed Kubernetes"}]}]}
+        r=await assess_requirements(mock,requirements,context,JD)
+        self.assertEqual(r["R1"]["status"],"listed")
+        self.assertEqual(r["R2"]["status"],"unclear")
+        self.assertEqual(r["R2"]["evidence"],[])
+
+    async def test_existing_duplicate_is_reviewed_for_removal(self):
+        resume={"summary":"Python developer","experience":[{"description":["Built Python scripts","Built Python scripts"]}],"skills":[{"category":"Languages","items":["Python"]}]}
+        r=await dispatch(result_mock(),"tailor",{"jobDescription":JD,"resumeData":resume})
+        self.assertEqual([b["action"] for b in r["bulletActions"][0]["bullets"]],["keep","remove"])
+
+    async def test_low_impact_rewrites_withheld(self):
+        def rewrite(points):
+            return [{"id":p["id"],"action":"modify","text":"Implemented Python scripts","reason":"Word choice","requirementIds":["R1"]} if p["kind"]=="bullet" else {"id":p["id"],"action":"keep","reason":"Keep","requirementIds":[]} for p in points]
+        mock=result_mock(rewrite)
+        async def low(system,prompt,tokens):
+            r=await mock(system,prompt,tokens)
+            if tokens==2200:
+                for v in r["verdicts"]:v["impact"]="low"
+            return r
+        r=await dispatch(low,"tailor",{"jobDescription":JD,"resumeData":{"summary":"Developer","experience":[{"description":["Built Python scripts"]}],"skills":[{"category":"Languages","items":["Python"]}]}})
+        self.assertEqual(r["bulletActions"][0]["bullets"][0]["qualityStatus"],"withheld")
+        self.assertEqual(r["changedBulletCount"],0)

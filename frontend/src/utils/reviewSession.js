@@ -132,3 +132,20 @@ export function undoReviewSelection(data,session) {
   if (last.before===undefined) delete next[last.key];else next[last.key]=last.before;
   return {ok:true,data:next,session:{...session,history:session.history.slice(0,-1)}};
 }
+
+
+export function reviewEvidenceTargets(base) {
+  if (!base) return [];
+  const sections=Array.isArray(base.sections)&&base.sections.length?base.sections:[{key:'experience',title:'Experience'},{key:'projects',title:'Projects'}];
+  const keys=new Set();
+  return sections.flatMap(s=>{
+    const k=s?.key;
+    if(!safeKey(k)||keys.has(k)||(!['experience','projects'].includes(k)&&!(s.isCustom&&s.type==='list')))return [];
+    keys.add(k);
+    return list(base[k]).flatMap((item,i)=>{
+      if(!item||typeof item!=='object'||Array.isArray(item))return [];
+      const title=clean(item.company||item.name||item.title||item.position);
+      return title?[{id:k+':'+i,sectionKey:k,itemIndex:i,label:(s.title||k)+': '+title}]:[];
+    });
+  });
+}

@@ -1,4 +1,5 @@
 const axios = require('axios');
+const {createCompatibilityDraft}=require('../utils/draftCompat');
 
 // ============================================================================
 // GROQ-ONLY MODEL CONFIGURATION
@@ -54,14 +55,15 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
                 }
               }
             : (options.jsonMode !== false ? { type: "json_object" } : undefined),
-          ...(modelName.startsWith("openai/gpt-oss-") && options.jsonMode !== false ? { reasoning_format: "hidden" } : {}),
+          ...(modelName.startsWith("openai/gpt-oss-") ? { include_reasoning: false, reasoning_effort: "medium" } : {}),
           max_completion_tokens: options.maxTokens || 4096
         }, {
           headers: {
             Authorization: `Bearer ${apiKey}`,
             "Content-Type": "application/json"
           },
-          timeout: 25000
+          timeout: 25000,
+          ...(options.signal ? {signal:options.signal} : {})
         });
 
         const responseContent = response?.data?.choices?.[0]?.message?.content;
@@ -71,6 +73,7 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
         return responseContent;
       } catch (error) {
         lastError = error;
+        if (options.signal?.aborted) throw error;
         if (!isRetryableGroqError(error)) {
           if (error.response) {
             const status = error.response.status;
@@ -516,6 +519,14 @@ const magicTailor = async (req, res) => {
     return res.status(400).json({ success: false, error: "A valid resume is required before tailoring." });
   }
   try {
+    if(req.body.mode==='draft'){
+      const signal=AbortSignal.timeout(70000);
+      const result=await createCompatibilityDraft(resumeData,jobDescription,async(system,payload,maxTokens)=>{
+        const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal},0);
+        return extractCleanJSON(raw);
+      });
+      return res.status(200).json(result);
+    }
     const sectionTasks = [];
     const textSectionTasks = [];
     const seenKeys = new Set();
@@ -595,9 +606,9 @@ const magicTailor = async (req, res) => {
     });
   } catch (error) {
     console.error("JD tailoring failure:", error.response?.status || error.code || error.name);
-    return res.status(500).json({
+    return res.status(error.status===400?400:500).json({
       success: false,
-      error: "The full resume review could not be completed. Please retry. No resume content was changed."
+      error: error.status===400?"Check your resume content and job description. Your original is unchanged.":"The full resume review could not be completed. Please retry. No resume content was changed."
     });
   }
 };

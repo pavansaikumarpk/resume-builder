@@ -24,7 +24,6 @@ async function invoke(operation, body, userId) {
 function route(operation, legacy) {
   return async (req,res) => {
     if (!enabled()) {
-      if(operation==='tailor' && req.body?.mode==='draft') return res.status(503).json({success:false,error:'Resume tailoring is temporarily unavailable. Please try again later.'});
       return legacy(req,res);
     }
     try { return res.json(await invoke(operation,req.body,req.user?._id)); }

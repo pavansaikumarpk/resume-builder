@@ -20,9 +20,8 @@ async def checked(call,system,payload,tokens,key,ids,check):
 async def limited(values,size,fn):
     batches=[values[i:i+size] for i in range(0,len(values),size)]
     result={}
-    for i in range(0,len(batches),4):
-        for rows in await gather_jobs([fn(b) for b in batches[i:i+4]]):
-            result.update(rows)
+    for batch in batches:
+        result.update(await fn(batch))
     return result
 
 async def recommend(call,body):
@@ -46,7 +45,11 @@ async def recommend(call,body):
     fact_text=[f["source"] for f in facts]
     evidence="\n".join([p["source"] for p in context]+fact_text+[p["source"] for p in extras])
     if len(dump({"context":context,"facts":fact_text,"extras":extras}))>45000:raise ValueError("Resume evidence exceeds review limit")
-    rows=await limited(all_points,12,lambda b:checked(call,PROMPTS["draft"],{"jobDescription":jd,"candidateEvidence":context,"facts":fact_text,"points":[compact(p) for p in b]},5500,"decisions",[p["id"] for p in b],lambda r:r.get("action") in ("keep","modify","remove","add") and txt(r.get("reason")) and isinstance(r.get("options"),list)))
+    batch_size=36 if len(all_points)<=36 and len(dump([compact(p) for p in all_points]))<=13000 else 18
+    async def draft(b):
+        ids={p["id"] for p in b}
+        return await checked(call,PROMPTS["draft"],{"jobDescription":jd,"candidateEvidence":[p for p in context if p["id"] not in ids],"facts":fact_text,"points":[compact(p) for p in b]},min(4200,900+len(b)*100),"decisions",[p["id"] for p in b],lambda r:r.get("action") in ("keep","modify","remove","add") and txt(r.get("reason")) and isinstance(r.get("options"),list))
+    rows=await limited(all_points,batch_size,draft)
     def keep(p,reason):
         return {**p,"original":"" if p["kind"]=="bulletAdd" else p["source"],"action":"keep","options":[],"reason":txt(reason)[:260],"priority":"none"}
     decisions={};proposals=[]
@@ -69,7 +72,11 @@ async def recommend(call,body):
             if len(accepted)==2:break
     plan=[{k:v for k,v in p.items() if k in ("id","sourceId","kind","source","text","action","itemTitle")} for p in proposals]
     if len(dump(plan))>70000:raise InvalidReview("Too many proposed changes")
-    verdicts=await limited(proposals,14,lambda b:checked(call,PROMPTS["verify"],{"jobDescription":jd,"candidateEvidence":context,"facts":fact_text,"otherProposedChanges":plan,"proposals":b},3500,"verdicts",[p["id"] for p in b],lambda r:type(r.get("approved")) is bool and txt(r.get("reason")) and (not r["approved"] or r.get("impact") in ("high","medium","low"))))
+    async def verify(b):
+        ids={p["id"] for p in b}
+        sources={p["sourceId"] for p in b}
+        return await checked(call,PROMPTS["verify"],{"jobDescription":jd,"candidateEvidence":[p for p in context if p["id"] not in sources],"facts":fact_text,"otherProposedChanges":[p for p in plan if p["id"] not in ids],"proposals":b},min(2800,600+len(b)*60),"verdicts",[p["id"] for p in b],lambda r:type(r.get("approved")) is bool and txt(r.get("reason")) and (not r["approved"] or r.get("impact") in ("high","medium","low")))
+    verdicts=await limited(proposals,32,verify)
     accepted=[]
     for p in all_points:
         options=[];selected=None

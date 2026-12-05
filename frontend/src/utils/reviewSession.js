@@ -13,7 +13,7 @@ const field = item => ['description','bulletPoints','text'].find(k => item?.[k] 
 const list = value => Array.isArray(value) ? [...value] : typeof value === 'string' ? value.split(/\r?\n/) : [];
 const replace = (old, value) => old && typeof old === 'object' && !Array.isArray(old)
   ? {...old, [['text','description','content','name'].find(k => typeof old[k] === 'string') || 'text']:value} : value;
-const safeKey = key => typeof key === 'string' && !key.startsWith(' !['__proto__','constructor','prototype','personalInfo','personalDetails','importedText','importSource','sections','education','certifications'].includes(key);
+const safeKey = key => typeof key === 'string' && !key.startsWith('$') && !key.includes('.') && !['__proto__','constructor','prototype','personalInfo','personalDetails','importedText','importSource','sections','education','certifications'].includes(key);
 const flat = (base,key) => base.sections?.find(s=>s.key===key)?.type === 'bullets';
 const sectionIsVisible = (data,key) => !Array.isArray(data.sections)||!data.sections.length||data.sections.some(s=>s.key===key);
 const titleType = (data,key) => data.sections?.find(s=>s.key===key)?.type;

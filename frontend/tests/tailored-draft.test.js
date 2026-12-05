@@ -37,9 +37,27 @@ test('duplicate ids or missing review coverage are rejected',()=>{
  const q=plan();q.reviewedPointCount=6;assert.throws(()=>buildTailoredDraft(base,q,id),/coverage/);
 });
 test('verified additions included in finished draft',()=>{
+ const source=structuredClone(base);source.experience[0].additionalEvidence=['Tested Python scripts'];
  const p=plan();p.bulletActions[0].additions=[{text:'Tested Python scripts',source:'Tested Python scripts',verificationReason:'Grounded in extra evidence'}];
  p.quality.verifiedChanges++;p.changedBulletCount++;
- const r=buildTailoredDraft(base,p,id);
+ const r=buildTailoredDraft(source,p,id);
  assert.equal(r.appliedCount,4);
  assert.deepEqual(r.resumeData.experience[0].description,['Developed backend APIs','Wrote docs','Tested Python scripts']);
+});
+
+test('matching AI totals do not hide an omitted original point',()=>{
+ const p=plan();p.bulletActions[0].bullets.splice(1,1);p.reviewedBulletCount--;p.reviewedPointCount--;p.quality.sourcePointCount--;
+ assert.throws(()=>buildTailoredDraft(base,p,id),/coverage/);
+});
+test('keep decisions must identify exact original source',()=>{
+ const p=plan();p.bulletActions[0].bullets[1].original='Different point';
+ assert.throws(()=>buildTailoredDraft(base,p,id),/source decision/);
+});
+test('new bullet must have exact evidence in that entry',()=>{
+ const p=plan();p.bulletActions[0].additions=[{text:'Tested Python scripts',source:'Tested Python scripts',verificationReason:'Claimed verification'}];p.quality.verifiedChanges++;p.changedBulletCount++;
+ assert.throws(()=>buildTailoredDraft(base,p,id),/Unverified new point/);
+});
+test('skill addition cannot cite an invented source',()=>{
+ const p=plan();p.skillAdditions=[{name:'Docker',category:'Tools',evidence:'Used Docker',verificationReason:'Claimed verification'}];p.quality.verifiedChanges++;p.changedBulletCount++;
+ assert.throws(()=>buildTailoredDraft(base,p,id),/Unverified new skill/);
 });

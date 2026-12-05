@@ -315,8 +315,13 @@ async def tailor(call,body):
     if len(dump(context))>MAX_EVIDENCE:
         raise ValueError("Resume evidence exceeds review limit. No points were skipped.")
     requirements=await requirements_for(call,jd)
-    results=await gather_jobs([assess_requirements(call,requirements,context,jd)]+[draft_batch(call,b,requirements,evidence,context,jd) for b in chunks(points)])
-    assessment,batches=results[0],results[1:]
+    draft_jobs=[draft_batch(call,b,requirements,evidence,context,jd) for b in chunks(points)]
+    if body.get("mode")=="draft":
+        assessment={}
+        batches=await gather_jobs(draft_jobs)
+    else:
+        results=await gather_jobs([assess_requirements(call,requirements,context,jd)]+draft_jobs)
+        assessment,batches=results[0],results[1:]
     decisions={d["id"]:d for b in batches for d in b}
     byid={p["id"]:p for p in points}
     if set(decisions)!=set(byid):

@@ -389,11 +389,13 @@ export const useResumeStore = create((set, get) => ({
     const sourceData=activeResume.resumeData;
     const sequence=activeResumeRequestSequence;
     set({isTailoring:true,reviewError:null,tailoredCopy:null,targetJD:jd});
+    let savingCopy=false;
     try {
-      const {data:review}=await api.post('/ai/tailor-resume',{resumeData:sourceData,jobDescription:jd,tone:'impact'},{timeout:85000});
+      const {data:review}=await api.post('/ai/tailor-resume',{resumeData:sourceData,jobDescription:jd,tone:'impact',mode:'draft'},{timeout:85000});
       if(sequence!==activeResumeRequestSequence||get().activeResume?._id!==sourceId||get().activeResume?.resumeData!==sourceData)throw Error('The resume changed while tailoring. Run again using your latest edits.');
       const draft=buildTailoredDraft(sourceData,review,uuidv4);
       const title=((activeResume.title||'Resume').replace(/ · Tailored$/,'').slice(0,108)+' · Tailored');
+      savingCopy=true;
       const {data:created}=await api.post('/resume',{title,templateName:activeResume.templateName,resumeData:draft.resumeData,documentStyle:{...documentStyle}},{timeout:20000});
       if(!created?._id)throw Error('Could not confirm the saved copy. Check your dashboard before retrying.');
       const result={id:created._id,sourceId,appliedCount:draft.appliedCount,reviewedCount:review.reviewedPointCount};
@@ -405,7 +407,7 @@ export const useResumeStore = create((set, get) => ({
       }
       return null;
     }catch(err){
-      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId)set({reviewError:err.response?.data?.error||err.response?.data?.message||err.message||'Tailoring failed. Your original resume is unchanged.'});
+      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId)set({reviewError:savingCopy&&!err.response?'Could not confirm saving your tailored copy. Check your dashboard before trying again.':err.response?.data?.error||err.response?.data?.message||err.message||'Tailoring failed. Your original resume is unchanged.'});
       return null;
     }finally{set({isTailoring:false});}
   },

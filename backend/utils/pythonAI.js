@@ -23,9 +23,16 @@ async function invoke(operation, body, userId) {
 
 function route(operation, legacy) {
   return async (req,res) => {
-    if (!enabled()) return legacy(req,res);
+    if (!enabled()) {
+      if(operation==='tailor' && req.body?.mode==='draft') return res.status(503).json({success:false,error:'Resume tailoring is temporarily unavailable. Please try again later.'});
+      return legacy(req,res);
+    }
     try { return res.json(await invoke(operation,req.body,req.user?._id)); }
-    catch (error) { return res.status(error.status || 502).json({success:false,error:'AI review could not be completed. Please retry. No resume content was changed.'}); }
+    catch (error) {
+      const status=Number.isInteger(error.status)&&error.status>=400&&error.status<=599?error.status:502;
+      const message=status===400?'Check your resume and job description. The resume may exceed the supported size.':status===429?'AI service is busy. Please retry shortly.':status===504?'Tailoring timed out. Please retry.':status===503?'Resume tailoring is temporarily unavailable.':'AI review could not be completed. Please retry.';
+      return res.status(status).json({success:false,error:message+' Your original resume is unchanged.'});
+    }
   };
 }
 

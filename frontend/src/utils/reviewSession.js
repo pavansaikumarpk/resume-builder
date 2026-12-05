@@ -1,7 +1,7 @@
 // Immutable review session: source indexes are stable even after accepted removals.
 // Never search a different entry or silently apply against manually edited content.
 const clean = v => typeof v === 'string' ? v.trim() : '';
-const read = v => typeof v === 'string' ? clean(v) : clean(v?.text || v?.description || v?.content || v?.name);
+const read = v => typeof v === 'string' ? clean(v) : ['text','description','content','name'].map(k=>clean(v?.[k])).find(Boolean)||'';
 const legacyRead = v => read(v).replace(/^\s*[•*-]\s*/, '');
 const norm = v => read(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, ' ').trim();
 const skillKey = v => {
@@ -9,10 +9,10 @@ const skillKey = v => {
   return ({js:'javascript',ts:'typescript',reactjs:'react',postgres:'postgresql',restapis:'restapi',restfulapi:'restapi',restfulapis:'restapi',node:'nodejs'})[k] || k;
 };
 const eq = (a,b) => JSON.stringify(a) === JSON.stringify(b);
-const field = item => ['description','bulletPoints','text'].find(k => item?.[k] !== undefined) || 'description';
+const field = item => ['description','bulletPoints','text'].find(k => item?.[k] != null) || 'description';
 const list = value => Array.isArray(value) ? [...value] : typeof value === 'string' ? value.split(/\r?\n/) : [];
 const replace = (old, value) => old && typeof old === 'object' && !Array.isArray(old)
-  ? {...old, [['text','description','content','name'].find(k => typeof old[k] === 'string') || 'text']:value} : value;
+  ? {...old, [['text','description','content','name'].find(k => typeof old[k] === 'string' && old[k].trim()) || 'text']:value} : value;
 const safeKey = key => typeof key === 'string' && !key.startsWith('$') && !key.includes('.') && !['__proto__','constructor','prototype','personalInfo','personalDetails','importedText','importSource','sections','education','certifications'].includes(key);
 const flat = (base,key) => base.sections?.find(s=>s.key===key)?.type === 'bullets';
 const sectionIsVisible = (data,key) => !Array.isArray(data.sections)||!data.sections.length||data.sections.some(s=>s.key===key);
@@ -22,7 +22,7 @@ const allSkillNames = skills => list(skills).flatMap(c=>typeof c==='string'?[c]:
 const fail = message => ({ok:false,message});
 
 function originalBulletIndex(item, requested, original, version) {
-  const rows = list(item?.[field(item)]);
+  const rows = typeof item==='string'?[item]:list(item?.[field(item)]);
   const index = version===2 ? requested : rows.map((v,i)=>legacyRead(v)?i:-1).filter(i=>i>=0)[requested];
   if (!Number.isInteger(index)) return -1;
   const actual = version===2 ? read(rows[index]) : legacyRead(rows[index]);
@@ -32,7 +32,7 @@ function allBulletPoints(data) {
   const keys = new Set(['experience','projects',...(data.sections||[]).filter(s=>s.isCustom && ['list','bullets'].includes(s.type)).map(s=>s.key)].filter(key=>sectionIsVisible(data,key)));
   return [...keys].flatMap(key => list(data[key]).flatMap((item,i)=>flat(data,key)
     ? [{key,i,j:0,text:read(item)}]
-    : list(item?.[field(item)]).map((v,j)=>({key,i,j,text:read(v)}))));
+    : (typeof item==='string'?[item]:list(item?.[field(item)])).map((v,j)=>({key,i,j,text:read(v)}))));
 }
 function duplicatePoint(data,key,i,j,value) {
   return allBulletPoints(data).some(p=>(p.key!==key||p.i!==i||p.j!==j)&&norm(p.text)&&norm(p.text)===norm(value));
@@ -75,6 +75,11 @@ export function applyReviewSelection(data,session,op) {
         if (duplicatePoint(data,key,liveI,0,value)) return fail('This would duplicate another resume point.');
         rows[liveI]=replace(rows[liveI],value);
       }
+    } else if (typeof src[i]==='string') {
+      if(op.bulletIndex!==0||read(src[i])!==clean(op.original)||read(rows[liveI])!==read(src[i]))return fail('The original point has changed.');
+      if(op.action==='remove')return fail('Cannot remove the only point in an entry.');
+      if(duplicatePoint(data,key,liveI,0,value))return fail('This would duplicate another resume point.');
+      rows[liveI]=value;
     } else {
       const raw=originalBulletIndex(src[i],op.bulletIndex,op.original,session.version);
       if (raw<0||!rows[liveI]) return fail('The original point could not be identified.');

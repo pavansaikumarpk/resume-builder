@@ -193,3 +193,16 @@ class ReviewTests(unittest.IsolatedAsyncioTestCase):
         r=await dispatch(mock,"tailor",{"jobDescription":JD,"resumeData":{"summary":"Python developer"}})
         self.assertEqual(r["reviewedPointCount"],1)
         self.assertFalse(r["quality"]["fitAssessmentAvailable"])
+
+
+    async def test_one_click_draft_skips_unused_fit_report(self):
+        calls=[]
+        mock=result_mock()
+        async def checked(system,prompt,tokens):
+            calls.append(tokens)
+            return await mock(system,prompt,tokens)
+        r=await dispatch(checked,"tailor",{"jobDescription":JD,"mode":"draft","resumeData":{"summary":"Python developer"}})
+        self.assertEqual(r["reviewedPointCount"],1)
+        self.assertNotIn(3000,calls)
+        self.assertIn(1800,calls)
+        self.assertIn(3800,calls)

@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useState,useEffect,useRef} from 'react';
 import {Sparkles,Loader2,Target,AlertCircle,CheckCircle2,ArrowRight} from 'lucide-react';
 import {useNavigate} from 'react-router-dom';
 import {useResumeStore} from '../store/useResumeStore';
@@ -13,13 +13,15 @@ export const AnalysisPanel=()=>{
   const generate=useResumeStore(s=>s.generateTailoredResume);
   const navigate=useNavigate();
   const [opened,setOpened]=useState(false);
+  const mounted=useRef(false);
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false;};},[]);
   const open=result=>{
     setOpened(true);
     navigate('/workspace/'+result.id,{state:{tailoredFrom:result.sourceId,tailoredChanges:result.appliedCount,tailoredReviewed:result.reviewedCount}});
   };
   const start=async()=>{
     const result=await generate(jd);
-    if(result)open(result);
+    if(result&&mounted.current)open(result);
   };
   return <div className="h-full flex flex-col bg-[#fbfdff] font-sans">
     <header className="shrink-0 border-b border-zinc-200 bg-white p-4">

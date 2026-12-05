@@ -1,5 +1,6 @@
 const axios = require('axios');
 const {createCompatibilityDraft}=require('../utils/draftCompat');
+const {createRecommendations}=require('../utils/recommendations');
 
 // ============================================================================
 // GROQ-ONLY MODEL CONFIGURATION
@@ -519,9 +520,10 @@ const magicTailor = async (req, res) => {
     return res.status(400).json({ success: false, error: "A valid resume is required before tailoring." });
   }
   try {
-    if(req.body.mode==='draft'){
+    if(req.body.mode==='recommendations'||req.body.mode==='draft'){
       const signal=AbortSignal.timeout(70000);
-      const result=await createCompatibilityDraft(resumeData,jobDescription,async(system,payload,maxTokens)=>{
+      const review=req.body.mode==='recommendations'?createRecommendations:createCompatibilityDraft;
+      const result=await review(resumeData,jobDescription,async(system,payload,maxTokens)=>{
         const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal},0);
         return extractCleanJSON(raw);
       });

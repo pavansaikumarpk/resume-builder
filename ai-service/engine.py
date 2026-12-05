@@ -42,6 +42,9 @@ async def tailor(call, body):
 
 async def dispatch(call, operation, body):
     if operation=="tailor":
+        if body.get("mode")=="recommendations":
+            from recommendations import recommend
+            return await recommend(call,body)
         return await tailor(call,body)
     if operation=="bullet":
         from review import optimize_bullet

@@ -103,4 +103,4 @@ async function createCompatibilityDraft(data,jd,call){
  const changedBulletCount=[...decisions.values()].filter(d=>d.action!=='keep').length;
  return {success:true,reviewVersion:2,engine:'javascript-compat',sectionReviews,bulletActions,skillActions,skillAdditions:[],reviewedPointCount:points.length,reviewedBulletCount:points.filter(p=>p.kind==='bullet').length,reviewedTextSectionCount:sectionReviews.length,reviewedSkillCount:skillActions.length,changedBulletCount,quality:{sourcePointCount:points.length,verifiedChanges:changedBulletCount,withheldCount:[...decisions.values()].filter(d=>d.qualityStatus==='withheld').length}};
 }
-module.exports={createCompatibilityDraft};
+module.exports={createCompatibilityDraft,inventory,exactRows,numericSafe};

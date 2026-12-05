@@ -21,6 +21,7 @@ const userSchema = new mongoose.Schema({
         enum: ['local', 'google'],
         default: 'local',
     },
+    googleSubject: { type: String, unique: true, sparse: true, select: false },
     password: {
         type: String,
         required: function () {

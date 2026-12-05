@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import api from '../utils/api';
+import { applyReviewSelection, undoReviewSelection } from '../utils/reviewSession.js';
+import { buildTailoredDraft } from '../utils/tailoredDraft.js';
 import { v4 as uuidv4 } from 'uuid';
 
 const resumeSaveOperations = new Map();
@@ -53,6 +55,11 @@ export const useResumeStore = create((set, get) => ({
   isTailoring: false,
   isImporting: false,
   generatedBullets: null,
+  reviewSession: null,
+  reviewError: null,
+  tailoredCopy: null,
+  targetJD: '',
+  setTargetJD: (targetJD) => set({targetJD}),
   documentStyle: { 
     fontFamily: 'Times-Roman', // Default to Classic Serif to match LaTeX
     fontSize: 10,             // Default to 10pt to match Overleaf density
@@ -82,6 +89,8 @@ export const useResumeStore = create((set, get) => ({
   },
 
   importResumeFromPdf: async (file) => {
+    if (get().isImporting || !get().activeResume) return;
+    const sourceResume = get().activeResume;
     set({ isImporting: true });
     try {
       const formData = new FormData();
@@ -146,6 +155,10 @@ export const useResumeStore = create((set, get) => ({
         ...(imported.importedText ? { importedText: imported.importedText } : {}),
         ...(imported.importSource ? { importSource: imported.importSource } : {})
       };
+      if (get().activeResume?._id !== sourceResume._id || get().activeResume?.resumeData !== sourceResume.resumeData) {
+        alert('The resume changed while importing. Reopen the intended resume and try again.');
+        return;
+      }
       get().updateResumeData(freshResumeData);
       if (data.warning) alert(data.warning);
     } catch (err) {
@@ -170,7 +183,7 @@ export const useResumeStore = create((set, get) => ({
       return false;
     }
 
-    set({ activeResume: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
+    set({ activeResume: null, generatedBullets: null, reviewSession: null, reviewError: null, tailoredCopy: null, targetJD: '', generatedCoverLetter: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
     try {
       const { data } = await api.get(`/resume/${id}`);
       if (requestSequence !== activeResumeRequestSequence) return false;
@@ -339,14 +352,14 @@ export const useResumeStore = create((set, get) => ({
 
     operation.version += 1;
     operation.dirty = true;
-    operation.payload = { ...activeResume, documentStyle: { ...documentStyle } };
+    operation.payload = { resumeData: activeResume.resumeData, templateName: activeResume.templateName, title: activeResume.title, documentStyle: { ...documentStyle } };
     if (operation.timer) clearTimeout(operation.timer);
     operation.timer = setTimeout(() => flushResumeSave(resumeId, get, set), 1500);
   },
   organizeSkillsAi: async (jdText) => {
     const { activeResume, updateResumeData } = get();
     const currentSkills = activeResume?.resumeData?.skills || [];
-    if (!currentSkills.length) return;
+    if (!currentSkills.length || get().isTailoring) return;
 
     set({ isTailoring: true }); 
     try {
@@ -356,7 +369,7 @@ export const useResumeStore = create((set, get) => ({
       });
       
       const latestResume = get().activeResume;
-      if (data.success && data.skills && latestResume?._id === activeResume?._id) {
+      if (data.success && data.skills && latestResume?._id === activeResume?._id && latestResume?.resumeData?.skills === currentSkills) {
         updateResumeData({ ...latestResume.resumeData, skills: data.skills });
       }
     } catch (err) {
@@ -366,83 +379,37 @@ export const useResumeStore = create((set, get) => ({
     }
   },
 
-  generateBulletOptions: async (jdText, tone = 'impact') => {
-    const { activeResume } = get();
-    if (!activeResume?.resumeData) throw new Error('Load a resume before tailoring it.');
-    set({ isTailoring: true, generatedBullets: null });
+  // Generate a finished, separate private resume. The source is never overwritten.
+  generateTailoredResume: async (jdText) => {
+    const {activeResume, documentStyle}=get();
+    if (!activeResume?.resumeData || get().isTailoring || get().isImporting) return null;
+    const jd=String(jdText||'').trim();
+    if(jd.length<20||jd.length>30000){set({reviewError:'Paste a job description between 20 and 30,000 characters.'});return null;}
+    const sourceId=activeResume._id;
+    const sourceData=activeResume.resumeData;
+    const sequence=activeResumeRequestSequence;
+    set({isTailoring:true,reviewError:null,tailoredCopy:null,targetJD:jd});
+    let savingCopy=false;
     try {
-      const response = await api.post('/ai/tailor-resume', {
-        resumeData: activeResume.resumeData,
-        jobDescription: jdText,
-        tone
-      });
-      const data = response.data;
-      if (!data?.success || !data?.tailoredData) {
-        throw new Error(data?.error || 'The AI returned an invalid tailoring response.');
+      const {data:review}=await api.post('/ai/tailor-resume',{resumeData:sourceData,jobDescription:jd,tone:'impact',mode:'draft'},{timeout:85000});
+      if(sequence!==activeResumeRequestSequence||get().activeResume?._id!==sourceId||get().activeResume?.resumeData!==sourceData)throw Error('The resume changed while tailoring. Run again using your latest edits.');
+      const draft=buildTailoredDraft(sourceData,review,uuidv4);
+      const title=((activeResume.title||'Resume').replace(/ · Tailored$/,'').slice(0,108)+' · Tailored');
+      savingCopy=true;
+      const {data:created}=await api.post('/resume',{title,templateName:activeResume.templateName,resumeData:draft.resumeData,documentStyle:{...documentStyle}},{timeout:20000});
+      if(!created?._id)throw Error('Could not confirm the saved copy. Check your dashboard before retrying.');
+      const result={id:created._id,sourceId,appliedCount:draft.appliedCount,reviewedCount:review.reviewedPointCount};
+      // If the user navigated away during saving, leave the private copy in their
+      // dashboard rather than forcing navigation or replacing another editor.
+      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId&&get().activeResume?.resumeData===sourceData){
+        set({tailoredCopy:result});
+        return result;
       }
-
-      if (!Array.isArray(data.bulletActions)) {
-        throw new Error('The AI response did not include a complete bullet review.');
-      }
-
-      if (!Array.isArray(data.sectionReviews) || !Array.isArray(data.skillActions)) {
-        throw new Error('The AI response did not include a complete section and skills review.');
-      }
-      const tailoredItems = data.bulletActions.map((entry) => {
-        if (!entry || !Array.isArray(entry.bullets) || !Number.isInteger(entry.itemIndex)) {
-          throw new Error('The AI returned an incomplete section review. Run the Copilot again.');
-        }
-        if (entry.bullets.some((bullet) => !['keep', 'modify', 'remove'].includes(bullet?.action))) {
-          throw new Error('The AI returned an unsupported action for a resume point. Run the Copilot again.');
-        }
-        return {
-          sectionKey: entry.sectionTitle || entry.sectionKey,
-          targetSectionKey: entry.sectionKey,
-          itemTitle: entry.itemTitle || 'Resume entry',
-          itemIndex: entry.itemIndex,
-          bullets: entry.bullets,
-          additions: Array.isArray(entry.additions) ? entry.additions : []
-        };
-      }).filter((entry) => entry.bullets.length || entry.additions.length);
-
-      const sectionReviews = data.sectionReviews;
-      if (sectionReviews.some((item) => !item?.sectionKey || !['keep', 'modify', 'remove', 'add'].includes(item.action))) {
-        throw new Error('The AI returned an incomplete text-section review.');
-      }
-      const skillActions = data.skillActions;
-      if (skillActions.some((item) => !['keep', 'modify', 'remove'].includes(item?.action))) {
-        throw new Error('The AI returned an incomplete skills review.');
-      }
-      const reviewedBulletCount = tailoredItems.reduce((total, item) => total + item.bullets.length, 0);
-      if (reviewedBulletCount !== Number(data.reviewedBulletCount || 0) ||
-          skillActions.length !== Number(data.reviewedSkillCount || 0) ||
-          sectionReviews.length !== Number(data.reviewedTextSectionCount || 0)) {
-        throw new Error('The AI review was incomplete: not every supported resume point received a decision.');
-      }
-
-      set({
-        generatedBullets: {
-          success: true,
-          tailoredItems,
-          sectionReviews,
-          skillActions,
-          skillAdditions: Array.isArray(data.skillAdditions) ? data.skillAdditions : [],
-          changedBulletCount: Number(data.changedBulletCount || 0),
-          reviewedBulletCount,
-          reviewedSkillCount: skillActions.length,
-          reviewedTextSectionCount: sectionReviews.length,
-          reviewedPointCount: Number(data.reviewedPointCount || 0),
-          atsScore: null
-        }
-      });
-      return true;
-    } catch (err) {
-      const message = err.response?.data?.error || err.message || 'Failed to analyze resume.';
-      alert(message);
-      return false;
-    } finally {
-      set({ isTailoring: false });
-    }
+      return null;
+    }catch(err){
+      if(sequence===activeResumeRequestSequence&&get().activeResume?._id===sourceId)set({reviewError:savingCopy&&!err.response?'Could not confirm saving your tailored copy. Check your dashboard before trying again.':err.response?.data?.error||err.response?.data?.message||err.message||'Tailoring failed. Your original resume is unchanged.'});
+      return null;
+    }finally{set({isTailoring:false});}
   },
 
   generateCoverLetter: async (jdText) => {
@@ -457,7 +424,27 @@ export const useResumeStore = create((set, get) => ({
     finally { set({ isGeneratingLetter: false }); }
   },
 
-  clearGeneratedBullets: () => set({ generatedBullets: null }),
+  clearGeneratedBullets: () => set({ generatedBullets: null, reviewSession:null, reviewError:null }),
+  applyReviewChange: (op) => {
+    const {activeResume,reviewSession,updateResumeData}=get();
+    if (!reviewSession || activeResume?._id!==reviewSession.resumeId) return {ok:false,message:'Review the current resume first.'};
+    const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...op,newId:uuidv4(),newCategoryId:uuidv4()});
+    if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});}
+    return result;
+  },
+  toggleReviewDismissed: (id) => {
+    const session=get().reviewSession;
+    if(!session||session.history.some(h=>h.id===id)) return;
+    const dismissed=session.dismissed||[];
+    set({reviewSession:{...session,dismissed:dismissed.includes(id)?dismissed.filter(x=>x!==id):[...dismissed,id]}});
+  },
+  undoReviewChange: () => {
+    const {activeResume,reviewSession,updateResumeData}=get();
+    if (!reviewSession || activeResume?._id!==reviewSession.resumeId) return {ok:false,message:'Review the current resume first.'};
+    const result=undoReviewSelection(activeResume.resumeData,reviewSession);
+    if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});}
+    return result;
+  },
   clearCoverLetter: () => set({ generatedCoverLetter: null }),
 
   addSkillCategory: (categoryName) => {

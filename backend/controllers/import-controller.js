@@ -1,6 +1,7 @@
 const fs = require('fs');
 const crypto = require('crypto');
 const axios = require('axios');
+const pythonAI = require('../utils/pythonAI');
 const PDFParserModule = require('pdf2json');
 const PDFParser = PDFParserModule.default || PDFParserModule;
 
@@ -102,14 +103,18 @@ const normalizeLegacyImportedSections = (resume) => {
   }).filter((section) => section.text || (section.items || []).length);
 };
 
-const parseResumeWithAI = async (sourceLines) => {
-  const { apiKey, baseUrl, model } = getAIConfig();
+const parseResumeWithAI = async (sourceLines, userId) => {
   const fullText = sourceLines.map((entry) => '[Page ' + entry.page + ', line ' + entry.line + '] ' + entry.text).join('\n');
   if (fullText.length > AI_INPUT_CHARS) {
     const error = new Error('This PDF contains more text than the configured AI import limit. Split the PDF into smaller files and retry.');
     error.code = 'PDF_TEXT_LIMIT_EXCEEDED';
     throw error;
   }
+  let parsed;
+  if (pythonAI.enabled()) {
+    parsed = await pythonAI.invoke('import', { sourceLines }, userId);
+  } else {
+  const { apiKey, baseUrl, model } = getAIConfig();
   console.info('[resume-import] AI provider selected', {
     provider: process.env.OPENROUTER_API_KEY ? 'openrouter' : (process.env.GROQ_API_KEY ? 'groq' : 'openai'),
     model, sourceLines: sourceLines.length, sourceCharacters: fullText.length
@@ -126,7 +131,8 @@ const parseResumeWithAI = async (sourceLines) => {
   });
   const output = response.data?.choices?.[0]?.message?.content;
   if (!output) throw new Error('The AI provider returned an empty response.');
-  const parsed = JSON.parse(output.replace(/^\x60{3}json\s*/i, '').replace(/\s*\x60{3}$/, '').trim());
+  parsed = JSON.parse(output.replace(/^\x60{3}json\s*/i, '').replace(/\s*\x60{3}$/, '').trim());
+  }
   const str = (value) => typeof value === 'string' ? value.trim() : '';
   const arr = (value) => Array.isArray(value) ? value : [];
   const strings = (value) => arr(value).map(str).filter(Boolean);
@@ -201,10 +207,10 @@ const importResume = async (req, res) => {
     stage = 'ai_structuring';
     let result;
     try {
-      result = await parseResumeWithAI(sourceLines);
+      result = await parseResumeWithAI(sourceLines, req.user?._id);
     } catch (aiError) {
       console.error('[resume-import] AI structuring unavailable; preserving extracted text', {
-        requestId, code: aiError.code || null, error: aiError.message
+        requestId, code: aiError.code || null, error: 'AI structuring failed'
       });
       const fallbackData = {
         personalInfo: { firstName: '', lastName: '', email: '', phone: '', linkedin: '', github: '', location: '' },
@@ -242,9 +248,8 @@ const importResume = async (req, res) => {
     return res.status(200).json({ resumeData: resume, requestId, warning });
   } catch (error) {
     console.error('[resume-import] failed', {
-      requestId, stage, code: error.code || null, error: error.message,
-      providerStatus: error.response?.status || null,
-      providerMessage: error.response?.data?.error?.message || null
+      requestId, stage, code: error.code || null, error: 'Import processing failed',
+      providerStatus: error.response?.status || null
     });
     const status = error.code === 'PDF_TEXT_LIMIT_EXCEEDED' ? 413 :
       (stage === 'pdf_layout_extraction' ? 422 : 500);

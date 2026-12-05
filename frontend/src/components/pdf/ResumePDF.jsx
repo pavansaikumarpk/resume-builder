@@ -1,5 +1,6 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet, Link } from '@react-pdf/renderer';
+import {pointText,entryLines,skillText} from './pdfContent.js';
 
 const safeUrl = (url) => {
     if (!url) return '';
@@ -149,7 +150,7 @@ const HarvardTemplate = ({ data, config }) => {
                                     </View>
                                     {exp.location && <Text style={styles.italic}>{exp.location}</Text>}
                                 </View>
-                                {Array.isArray(exp.description) && exp.description.filter(Boolean).map((d, j) => (
+                                {entryLines(exp).map((d, j) => (
                                     <View key={j} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
@@ -181,7 +182,7 @@ const HarvardTemplate = ({ data, config }) => {
                                         <Text style={styles.italic}>{proj.subtitle}</Text>
                                     </View>
                                 )}
-                                {Array.isArray(proj.description) && proj.description.filter(Boolean).map((d, j) => (
+                                {entryLines(proj).map((d, j) => (
                                     <View key={j} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
@@ -213,8 +214,8 @@ const HarvardTemplate = ({ data, config }) => {
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
-                                    <Text style={{ fontFamily: config.fonts.bold }}>{group.category || 'Skills'}: </Text>
-                                    <Text style={styles.bulletText}>{getSkillString(group.items)}</Text>
+                                    <Text style={{ fontFamily: config.fonts.bold }}>{group?.category || 'Skills'}: </Text>
+                                    <Text style={styles.bulletText}>{skillText(group)}</Text>
                                 </View>
                             ))}
                         </View>
@@ -224,11 +225,18 @@ const HarvardTemplate = ({ data, config }) => {
                 if (section.isCustom && data[section.key]) return (
                     <View key={idx} style={styles.sectionBlock}>
                         <Text style={styles.sectionTitle}>{section.title}</Text>
-                        {section.type === 'text' ? <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text> : (
+                        {section.type === 'text' ? <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text> : section.type === 'bullets' ? (
+                            (Array.isArray(data[section.key]) ? data[section.key] : []).map((point,j)=>(
+                                <View key={j} style={styles.row}>
+                                    <Text style={styles.bulletText}>• {pointText(point)}</Text>
+                                    {point?.date ? <Text>{point.date}</Text> : null}
+                                </View>
+                            ))
+                        ) : (
                             section.title.toLowerCase() === 'languages' ? (
                                 <Text style={{ paddingLeft: 4 }}>
                                     {(Array.isArray(data[section.key]) ? data[section.key] : [])
-                                        .map(lang => typeof lang === 'string' ? lang : (lang.bulletPoints || []).join(' '))
+                                        .map(lang => typeof lang === 'string' ? lang : entryLines(lang,'bulletPoints').join(' '))
                                         .join(' | ')}
                                 </Text>
                             ) : (
@@ -245,7 +253,7 @@ const HarvardTemplate = ({ data, config }) => {
                                             </View>
                                             <Text>{item.date}</Text>
                                         </View>
-                                        {Array.isArray(item.bulletPoints) && item.bulletPoints.filter(Boolean).map((b, bIdx) => (
+                                        {entryLines(item,'bulletPoints').map((b, bIdx) => (
                                             <View key={bIdx} style={styles.bulletRow}>
                                                 <Text style={styles.bullet}>•</Text>
                                                 <Text style={styles.bulletText}>{b}</Text>
@@ -350,7 +358,7 @@ const JakesTemplate = ({ data, config }) => {
                                     </View>
                                     {exp.location && <Text style={styles.italic}>{exp.location}</Text>}
                                 </View>
-                                {Array.isArray(exp.description) && exp.description.filter(Boolean).map((d, j) => (
+                                {entryLines(exp).map((d, j) => (
                                     <View key={j} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
@@ -382,7 +390,7 @@ const JakesTemplate = ({ data, config }) => {
                                         <Text style={styles.italic}>{proj.subtitle}</Text>
                                     </View>
                                 )}
-                                {Array.isArray(proj.description) && proj.description.filter(Boolean).map((d, j) => (
+                                {entryLines(proj).map((d, j) => (
                                     <View key={j} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
@@ -414,8 +422,8 @@ const JakesTemplate = ({ data, config }) => {
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
-                                    <Text style={{ fontFamily: config.fonts.bold }}>{group.category || 'Skills'}: </Text>
-                                    <Text style={styles.bulletText}>{getSkillString(group.items)}</Text>
+                                    <Text style={{ fontFamily: config.fonts.bold }}>{group?.category || 'Skills'}: </Text>
+                                    <Text style={styles.bulletText}>{skillText(group)}</Text>
                                 </View>
                             ))}
                         </View>
@@ -425,11 +433,18 @@ const JakesTemplate = ({ data, config }) => {
                 if (section.isCustom && data[section.key]) return (
                     <View key={idx}>
                         <Text style={styles.sectionTitle}>{section.title}</Text>
-                        {section.type === 'text' ? <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text> : (
+                        {section.type === 'text' ? <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text> : section.type === 'bullets' ? (
+                            (Array.isArray(data[section.key]) ? data[section.key] : []).map((point,j)=>(
+                                <View key={j} style={styles.row}>
+                                    <Text style={styles.bulletText}>• {pointText(point)}</Text>
+                                    {point?.date ? <Text>{point.date}</Text> : null}
+                                </View>
+                            ))
+                        ) : (
                             section.title.toLowerCase() === 'languages' ? (
                                 <Text style={{ paddingLeft: 4 }}>
                                     {(Array.isArray(data[section.key]) ? data[section.key] : [])
-                                        .map(lang => typeof lang === 'string' ? lang : (lang.bulletPoints || []).join(' '))
+                                        .map(lang => typeof lang === 'string' ? lang : entryLines(lang,'bulletPoints').join(' '))
                                         .join(' | ')}
                                 </Text>
                             ) : (
@@ -446,7 +461,7 @@ const JakesTemplate = ({ data, config }) => {
                                             </View>
                                             <Text>{item.date}</Text>
                                         </View>
-                                        {Array.isArray(item.bulletPoints) && item.bulletPoints.filter(Boolean).map((b, bIdx) => (
+                                        {entryLines(item,'bulletPoints').map((b, bIdx) => (
                                             <View key={bIdx} style={styles.bulletRow}>
                                                 <Text style={styles.bullet}>•</Text>
                                                 <Text style={styles.bulletText}>{b}</Text>
@@ -542,7 +557,7 @@ const LatexTemplate = ({ data, config }) => {
                                     <Text style={styles.italic}>{exp.company}</Text>
                                     {exp.location && <Text style={styles.italic}>{exp.location}</Text>}
                                 </View>
-                                {Array.isArray(exp.description) && exp.description.filter(Boolean).map((d, j) => (
+                                {entryLines(exp).map((d, j) => (
                                     <View key={j} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
@@ -574,7 +589,7 @@ const LatexTemplate = ({ data, config }) => {
                                         <Text style={styles.italic}>{proj.subtitle}</Text>
                                     </View>
                                 )}
-                                {Array.isArray(proj.description) && proj.description.filter(Boolean).map((d, j) => (
+                                {entryLines(proj).map((d, j) => (
                                     <View key={j} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
@@ -606,8 +621,8 @@ const LatexTemplate = ({ data, config }) => {
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
-                                    <Text style={{ fontFamily: config.fonts.bold }}>{group.category || 'Skills'}: </Text>
-                                    <Text style={styles.bulletText}>{getSkillString(group.items)}</Text>
+                                    <Text style={{ fontFamily: config.fonts.bold }}>{group?.category || 'Skills'}: </Text>
+                                    <Text style={styles.bulletText}>{skillText(group)}</Text>
                                 </View>
                             ))}
                         </View>
@@ -625,8 +640,8 @@ const LatexTemplate = ({ data, config }) => {
                             <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text>
                          ) : section.type === 'bullets' ? (
                             data[section.key].map((point, pointIndex) => {
-                                const pointText = typeof point === 'string' ? point : (point?.text || '');
-                                const pointDate = typeof point === 'object' ? (point.date || '') : '';
+                                const pointText = pointText(point);
+                                const pointDate = point && typeof point === 'object' ? (point.date || '') : '';
                                 return pointText.trim() || pointDate ? (
                                     <View key={pointIndex} style={{ ...styles.row, marginBottom: 3 }}>
                                         <View style={{ flexDirection: 'row', flex: 1 }}>
@@ -641,7 +656,7 @@ const LatexTemplate = ({ data, config }) => {
                             section.title.toLowerCase() === 'languages' ? (
                                 <Text style={{ paddingLeft: 4 }}>
                                     {data[section.key]
-                                        .map(lang => typeof lang === 'string' ? lang : (lang.bulletPoints || []).join(' '))
+                                        .map(lang => typeof lang === 'string' ? lang : entryLines(lang,'bulletPoints').join(' '))
                                         .join(' | ')}
                                 </Text>
                             ) : (
@@ -658,7 +673,7 @@ const LatexTemplate = ({ data, config }) => {
                                             </View>
                                             <Text>{item.date}</Text>
                                         </View>
-                                        {Array.isArray(item.bulletPoints) && item.bulletPoints.filter(Boolean).map((bullet, bulletIndex) => (
+                                        {entryLines(item,'bulletPoints').map((bullet, bulletIndex) => (
                                             <View key={bulletIndex} style={styles.bulletRow}>
                                                 <Text style={styles.bulletText}>{bullet}</Text>
                                             </View>

@@ -1,5 +1,4 @@
 import React from 'react';
-import { motion } from 'framer-motion';
 import { FileText, CheckCircle2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -11,7 +10,7 @@ export const AuthLayout = ({ children, title, subtitle, variant = 'default' }) =
           <div className="max-w-6xl mx-auto h-full px-5 flex items-center justify-between">
             <Link to="/" className="flex items-center gap-2 font-bold tracking-tight text-[20px] text-slate-950">
               <span className="w-8 h-8 rounded-[9px] bg-blue-600 text-white flex items-center justify-center"><FileText size={16} /></span>
-              resumn<span className="text-blue-600">.</span>
+              Have<span className="text-blue-600">Resume</span>
             </Link>
             <p className="text-sm text-slate-500">Already have an account? <Link to="/login" className="font-semibold text-blue-600 hover:text-blue-700">Sign in</Link></p>
           </div>
@@ -27,10 +26,10 @@ export const AuthLayout = ({ children, title, subtitle, variant = 'default' }) =
               ))}
             </div>
           </div>
-          <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="w-full bg-white border border-blue-100 rounded-2xl p-7 sm:p-8 shadow-[0_20px_55px_rgba(37,99,235,0.10)]">
+          <div className="w-full bg-white border border-blue-100 rounded-2xl p-7 sm:p-8 shadow-[0_20px_55px_rgba(37,99,235,0.10)]">
             <div className="mb-7"><h2 className="text-2xl font-bold tracking-tight text-slate-950">{title}</h2><p className="mt-2 text-sm leading-6 text-slate-500">{subtitle}</p></div>
             {children}
-          </motion.div>
+          </div>
         </main>
       </div>
     );
@@ -43,7 +42,7 @@ export const AuthLayout = ({ children, title, subtitle, variant = 'default' }) =
         <div className="absolute -bottom-40 -right-20 w-[500px] h-[500px] rounded-full bg-sky-200/50 blur-3xl pointer-events-none" />
         <Link to="/" className="relative flex items-center gap-2 font-bold text-2xl tracking-tight w-max">
           <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-600/20"><FileText size={20} className="text-white" /></div>
-          resumn<span className="text-blue-600">.</span>
+          Have<span className="text-blue-600">Resume</span>
         </Link>
         <div className="relative max-w-lg">
           <p className="text-[11px] font-bold tracking-[0.18em] text-blue-600 mb-4">BUILD A BETTER RESUME</p>
@@ -58,11 +57,11 @@ export const AuthLayout = ({ children, title, subtitle, variant = 'default' }) =
       </div>
 
       <div className="w-full lg:w-1/2 flex flex-col items-center justify-center p-6 sm:p-12 relative bg-white">
-        <Link to="/" className="lg:hidden absolute top-8 left-6 flex items-center gap-2 font-bold text-xl tracking-tight"><div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center"><FileText size={16} className="text-white" /></div>resumn<span className="text-blue-600">.</span></Link>
-        <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="w-full max-w-sm">
+        <Link to="/" className="lg:hidden absolute top-8 left-6 flex items-center gap-2 font-bold text-xl tracking-tight"><div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center"><FileText size={16} className="text-white" /></div>Have<span className="text-blue-600">Resume</span></Link>
+        <div className="w-full max-w-sm">
           <div className="text-center mb-8 mt-10 lg:mt-0"><h2 className="text-3xl font-bold tracking-tight text-slate-950 mb-2">{title}</h2><p className="text-slate-500 text-sm">{subtitle}</p></div>
           {children}
-        </motion.div>
+        </div>
       </div>
     </div>
   );

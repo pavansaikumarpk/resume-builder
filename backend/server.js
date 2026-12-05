@@ -49,8 +49,9 @@ const editorLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 1500, message: 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: 'Too many authentication attempts, please try again later.' });
 const aiLimiter = rateLimit({ windowMs: 60 * 1000, max: 10, message: 'AI rate limit exceeded. Please wait 60 seconds.' });
 
+app.use('/api/auth', authLimiter, express.json({ limit: '16kb' }));
 app.use(express.json({ limit: '5mb' }));
-app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 30 }));
 app.use(cookieParser());
 
 app.get('/api/health', (req, res) => {
@@ -58,11 +59,11 @@ app.get('/api/health', (req, res) => {
   res.status(databaseReady ? 200 : 503).json({ status: databaseReady ? 'ok' : 'unavailable', database: databaseReady ? 'connected' : 'disconnected' });
 });
 app.get('/api/test', (req, res) => res.send('Resumn API is live.'));
-app.use('/api/auth', authLimiter, authRouter);
+app.use('/api/auth', authRouter);
 app.use('/api/resume', editorLimiter, resumeRoutes);
-app.use('/api/import', editorLimiter, importRoutes);
+app.use('/api/import', aiLimiter, importRoutes);
 app.use('/api/ai', aiLimiter, aiRoutes);
-app.use('/api/usage', usageRoutes);
+app.use('/api/usage', editorLimiter, usageRoutes);
 
 app.get('/', (req, res) => res.send('Resumn API is operating normally.'));
 app.use(notFound);

@@ -1,11 +1,12 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { LandingPage } from './landing/LandingPage.jsx';
-import { LoginPage } from './auth/LoginPage';
-import { SignupPage } from './auth/SignupPage';
-import DashboardPage from './dashboard/DashboardPage';
-import WorkspacePage from './editor/WorkspacePage';
-import PublicPortfolioPage from './portfolio/PublicPortfolioPage';
-import TemplatesPage from './templates/TemplatesPage';
+const LoginPage = lazy(() => import('./auth/LoginPage').then(m => ({ default: m.LoginPage })));
+const SignupPage = lazy(() => import('./auth/SignupPage').then(m => ({ default: m.SignupPage })));
+const DashboardPage = lazy(() => import('./dashboard/DashboardPage'));
+const WorkspacePage = lazy(() => import('./editor/WorkspacePage'));
+const PublicPortfolioPage = lazy(() => import('./portfolio/PublicPortfolioPage'));
+const TemplatesPage = lazy(() => import('./templates/TemplatesPage'));
 import AIUsageBadge from './components/AIUsageBadge';
 
 function ProtectedRoute({ children }) {
@@ -16,7 +17,8 @@ function ProtectedRoute({ children }) {
 
 export default function App() {
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <BrowserRouter>
+      <Suspense fallback={<main role="status" className="min-h-screen grid place-items-center bg-slate-50 text-slate-600">Loading workspace…</main>}>
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
@@ -28,6 +30,7 @@ export default function App() {
         <Route path="/p/:slug" element={<PublicPortfolioPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       <AIUsageBadge />
     </BrowserRouter>
   );

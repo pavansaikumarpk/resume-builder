@@ -1,6 +1,7 @@
 const {validateResumeObject}=require('./resumeSafety');
 const {inventory,exactRows,numericSafe}=require('./draftCompat');
 const prompts=require('./recommendationPrompts.json');
+const schemas=require('./recommendationSchemas.json');
 const arr=v=>Array.isArray(v)?v:[];
 const txt=v=>typeof v==='string'?v.trim():'';
 const norm=v=>txt(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,' ').trim();
@@ -15,16 +16,25 @@ const dup=(a,b)=>{
 };
 const compact=({id,kind,source,sectionTitle,itemTitle,role,category})=>({id,kind,source,sectionTitle,itemTitle,role,category});
 const chunks=(values,size)=>Array.from({length:Math.ceil(values.length/size)},(_,i)=>values.slice(i*size,(i+1)*size));
+// One request per phase for normal resumes; larger ones use bounded batches.
+// Do not burst the same Groq model with repeated full-resume prompts.
 async function limited(batches,fn){
  const output=[];
- for(let i=0;i<batches.length;i+=4)output.push(...await Promise.all(batches.slice(i,i+4).map(fn)));
+ for(const batch of batches)output.push(await fn(batch));
  return output;
 }
 async function validated(call,system,payload,tokens,key,ids,check){
  for(let i=0;i<2;i++){
-  const raw=await call(system,{...payload,repair:i?'Return each expected ID exactly once and use the required schema.':undefined},tokens);
-  try{const rows=exactRows(raw?.[key],ids);if(check&&!Array.from(rows.values()).every(check))throw Error('Invalid review row');return rows;}
-  catch(e){if(i)throw e;}
+  try{
+   const raw=await call(system,{...payload,repair:i?'Return each expected ID exactly once and use the required schema.':undefined},tokens,{jsonSchema:schemas[key],schemaName:'recommendation_'+key,preferBackup:key==='verdicts',reasoningEffort:'low'});
+   const rows=exactRows(raw?.[key],ids);
+   if(check&&!Array.from(rows.values()).every(check))throw Error('Invalid review row');
+   return rows;
+  }catch(e){
+   // Do not consume more quota retrying an exhausted account or cancelled request.
+   if(e.response||e.status||['ERR_CANCELED','ECONNABORTED','ETIMEDOUT'].includes(e.code))throw e;
+   if(i){e.reviewPhase=key;e.status=502;throw e;}
+  }
  }
 }
 function extraCandidates(data,points,groups){
@@ -51,7 +61,12 @@ async function createRecommendations(data,jd,call){
  const context=points.filter(p=>p.source).map(compact);
  const evidence=[...context.map(p=>p.source),...facts,...extras.map(p=>p.source)].join('\n');
  if(JSON.stringify({context,facts,extras}).length>45000)throw Object.assign(Error('Resume evidence exceeds review limit'),{status:400});
- const batches=await limited(chunks(all,12),batch=>validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:context,facts,points:batch.map(compact)},5500,'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options)));
+ const batchSize=all.length<=36&&JSON.stringify(all.map(compact)).length<=13000?36:18;
+ const batches=await limited(chunks(all,batchSize),batch=>{
+  const ids=new Set(batch.map(p=>p.id));
+  const otherEvidence=context.filter(p=>!ids.has(p.id));
+  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact)},Math.min(4200,900+batch.length*100),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
+ });
  const rows=new Map(batches.flatMap(m=>[...m]));
  const decisions=new Map(),proposals=[];
  const keep=(p,reason)=>({...p,original:p.kind==='bulletAdd'?'':p.source,action:'keep',options:[],reason:txt(reason).slice(0,260),priority:'none'});
@@ -77,7 +92,11 @@ async function createRecommendations(data,jd,call){
  }
  const plan=proposals.map(({id,sourceId,kind,source,text,action,itemTitle})=>({id,sourceId,kind,source,text,action,itemTitle}));
  if(JSON.stringify(plan).length>70000)throw Error('Too many proposed changes');
- const verdictBatches=await limited(chunks(proposals,14),batch=>validated(call,prompts.verify,{jobDescription:jd,candidateEvidence:context,facts,otherProposedChanges:plan,proposals:batch},3500,'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact))));
+ const verdictBatches=await limited(chunks(proposals,32),batch=>{
+  const ids=new Set(batch.map(p=>p.id));
+  const sources=new Set(batch.map(p=>p.sourceId));
+  return validated(call,prompts.verify,{jobDescription:jd,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:batch},Math.min(2800,600+batch.length*60),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
+ });
  const verdicts=new Map(verdictBatches.flatMap(m=>[...m]));
  const originals=points.filter(p=>p.kind==='bullet');
  const globalAccepted=[];

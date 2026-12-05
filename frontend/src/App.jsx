@@ -17,7 +17,7 @@ function ProtectedRoute({ children }) {
 
 export default function App() {
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <BrowserRouter>
       <Suspense fallback={<main role="status" className="min-h-screen grid place-items-center bg-slate-50 text-slate-600">Loading workspace…</main>}>
       <Routes>
         <Route path="/" element={<LandingPage />} />

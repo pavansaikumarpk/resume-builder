@@ -70,30 +70,7 @@ jobs:
         working-directory: frontend
         if: always()
 
-  security-remediation-preview:
-    if: github.event_name == 'pull_request' && github.head_ref == 'upgrade/python-ai-staged'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-      - name: Generate non-breaking dependency fixes
-        shell: bash
-        run: |
-          for project in backend frontend; do
-            (cd "$project" && npm audit fix --package-lock-only --ignore-scripts --no-fund) || true
-            (cd "$project" && npm audit --omit=dev --audit-level=high) || true
-          done
-          (cd frontend && npm install react-router-dom@7.18.7 --package-lock-only --ignore-scripts --no-fund)
-          (cd frontend && npm audit --omit=dev --audit-level=high) || true
-          git diff --no-color --unified=0 -- backend/package.json backend/package-lock.json frontend/package.json frontend/package-lock.json | sed 's/^/LOCKPATCH|/'
-      - name: Validate repaired dependencies
-        run: |
-          (cd backend && npm ci && npm test && npm run build)
-          (cd frontend && npm ci && npm run build)
+
   python-dependency-audit:
     runs-on: ubuntu-latest
     steps:

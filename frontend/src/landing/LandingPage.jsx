@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, FileText, Menu, X, BriefcaseBusiness } from 'lucide-react';
+import { ArrowRight, Check, Menu, X } from 'lucide-react';
+import { SampleDemo } from './SampleDemo';
 
 export const LandingPage = () => {
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -20,6 +21,7 @@ export const LandingPage = () => {
           </Link>
 
           <div className="hidden md:flex items-center gap-7 text-[13px] font-medium text-slate-600">
+            <a href="#sample-demo" className="hover:text-blue-600">Try a sample</a>
             <Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link>
             <Link to="/signup" className="px-4 py-2.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-colors shadow-sm">Sign up</Link>
           </div>
@@ -30,6 +32,7 @@ export const LandingPage = () => {
         </nav>
         {menuOpen && (
           <div className="md:hidden border-t border-blue-100 bg-white px-5 py-4 space-y-4">
+            <a href="#sample-demo" onClick={() => setMenuOpen(false)} className="block text-sm text-slate-600">Try a sample</a>
             <Link to="/login" onClick={() => setMenuOpen(false)} className="block text-sm text-slate-600">Sign in</Link>
             <Link to="/signup" onClick={() => setMenuOpen(false)} className="block w-full text-center py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold">Sign up</Link>
           </div>
@@ -41,16 +44,18 @@ export const LandingPage = () => {
           <div className="absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full bg-blue-100/60 blur-3xl pointer-events-none" />
           <div className="absolute top-16 -right-40 w-[520px] h-[520px] rounded-full bg-sky-100/70 blur-3xl pointer-events-none" />
           <div className="max-w-6xl mx-auto px-5 pt-16 pb-20 lg:pt-24 lg:pb-24 relative">
-            <div className="grid lg:grid-cols-[0.92fr_1.08fr] gap-14 lg:gap-16 items-center">
+            <div className="grid lg:grid-cols-[0.85fr_1.15fr] gap-10 lg:gap-12 items-center">
               <motion.div initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.45 }}>
-                <p className="text-[11px] font-bold tracking-[0.18em] text-blue-600 mb-5">BUILD YOUR RESUME FASTER</p>
-                <h1 className="text-[45px] sm:text-6xl lg:text-[64px] font-bold tracking-[-0.045em] leading-[1.04] text-slate-950">
+                <p className="text-[11px] font-bold tracking-[0.18em] text-blue-600 mb-5">BUILT FOR YOUR NEXT APPLICATION</p>
+                <h1 className="text-[40px] sm:text-5xl lg:text-[56px] font-bold tracking-[-0.045em] leading-[1.04] text-slate-950">
                   Tailor your resume.<br /><span className="text-blue-600">Apply with confidence.</span>
                 </h1>
-                <p className="mt-6 max-w-xl text-[17px] leading-8 text-slate-600">Build an ATS-friendly resume for your next internship or job. Add your experience, paste the job description, review AI suggestions, and download your PDF.</p>
-                <div className="mt-8">
-                  <Link to="/signup" className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-all shadow-[0_8px_24px_rgba(37,99,235,0.22)] hover:-translate-y-0.5">Build my resume <ArrowRight size={18} /></Link>
+                <p className="mt-6 max-w-xl text-[17px] leading-8 text-slate-600">Turn college projects and experience into stronger, job-specific resume points. Compare AI suggestions, keep what is accurate, and export an ATS-friendly PDF.</p>
+                <div className="mt-8 flex flex-wrap gap-3">
+                  <a href="#sample-demo" className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 shadow-sm">Try a sample <ArrowRight size={17} /></a>
+                  <Link to="/signup" className="inline-flex items-center justify-center px-5 py-3.5 rounded-lg border border-blue-200 bg-white text-blue-700 font-semibold hover:bg-blue-50">Build my resume</Link>
                 </div>
+                <p className="mt-2 text-xs text-slate-500">Explore the sample without an account.</p>
                 <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-slate-500">
                   <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> ATS-friendly</span>
                   <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> Clean templates</span>
@@ -58,17 +63,8 @@ export const LandingPage = () => {
                 </div>
               </motion.div>
 
-              <motion.div initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.55, delay: 0.12 }} className="relative">
-                <div className="absolute -inset-5 bg-blue-200/35 rounded-[28px] blur-2xl" />
-                <div className="relative bg-white border border-blue-100 rounded-2xl shadow-[0_20px_60px_rgba(30,64,175,0.12)] overflow-hidden">
-                  <div className="h-12 px-5 border-b border-slate-100 flex items-center justify-between"><div className="flex items-center gap-2 text-sm font-semibold text-slate-800"><BriefcaseBusiness size={16} className="text-blue-600" /> Job description</div><span className="text-[11px] text-slate-400">Example</span></div>
-                  <div className="p-5">
-                    <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-[13px] leading-6 text-slate-600 min-h-[170px]"><p className="font-semibold text-slate-900 mb-1">Software Engineer</p><p>We are looking for a developer with experience in Java, Spring Boot, REST APIs, SQL and cloud services.</p><p className="mt-2">Build reliable services, work with the team, and improve existing applications.</p></div>
-                    <div className="mt-5 flex items-center gap-4"><div className="h-10 flex-1 rounded-lg bg-blue-600/10 border border-blue-100 flex items-center px-3"><span className="text-[12px] text-blue-700 font-medium">Resume generated</span></div><div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-sm"><ArrowRight size={17} /></div></div>
-                  </div>
-                </div>
-                <motion.div animate={{ y: [0, -5, 0] }} transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }} className="absolute -bottom-7 -left-7 hidden sm:block bg-white border border-blue-100 rounded-xl shadow-lg p-3 w-52"><div className="flex items-center gap-3"><div className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600"><FileText size={17} /></div><div><p className="text-[11px] font-semibold text-slate-800">Your resume</p><p className="text-[10px] text-slate-400">Ready to download</p></div></div></motion.div>
-              </motion.div>
+              <SampleDemo />
+
             </div>
           </div>
         </section>

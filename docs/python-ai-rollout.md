@@ -41,3 +41,6 @@ The UI now requests mode=recommendations and keeps the original resume unchanged
 
 ## Recommendation reliability hotfix
 Normal resumes (up to 36 source points and 13k compact characters) use a single draft request followed by one verification request when changes exist. Large inputs use sequential batches. Repeated evidence and proposal content is excluded from each payload. Both GPT-OSS models use strict JSON schemas and low reasoning effort for this path; verification prefers the 20B model in order to distribute quota. Rate limits, timeouts and invalid review responses have distinct safe messages; errors log status and machine codes only, never resume text or API keys. These changes reduce request overhead, but actual quota and provider errors require production logs to verify.
+
+## Public sample demo
+Homepage includes a no-login interactive fictional internship sample. The deterministic fixture is clearly labeled as prewritten, makes no provider calls, stores no data and demonstrates Replace, Skip, Remove, Undo and Reset with a live HTML resume preview. It is not a live AI quality or PDF export test. Signed-in PDF import, JD review, applying recommendations, autosave and real PDF download must still be verified using a test account and fictional resume.

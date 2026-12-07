@@ -31,7 +31,7 @@ export default function FeedbackPanel({source='general',prompt=false,initiallyOp
   }catch(err){if(live.current)setError(err.message||'Could not send feedback. Please retry.');}
   finally{pending.current=false;if(live.current)setSending(false);}
  }
- if(done)return <p role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-xs font-medium text-emerald-800"><Check size={15}/> Thanks for helping us improve HaveResume.</p>;
+ if(done)return <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 p-3 text-xs font-medium text-emerald-800"><p role="status" className="flex items-center gap-2"><Check size={15}/> Thanks for helping us improve HaveResume.</p>{!prompt&&<button type="button" className="underline min-h-9" onClick={()=>{retry.current=null;setDone(false);setOpen(true);setDetails(false);}}>Send more feedback</button>}</div>
  if(prompt&&hidden&&!open)return null;
  if(!open)return <div className={'flex flex-wrap items-center gap-2 '+(prompt?'rounded-lg border border-slate-200 bg-white p-2':'')}>
   {prompt&&<span className="text-xs font-medium text-slate-700">{question}</span>}

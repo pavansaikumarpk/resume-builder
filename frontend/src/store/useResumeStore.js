@@ -39,7 +39,7 @@ const flushResumeSave = async (resumeId, get, set) => {
     operation.inFlight = false;
     if (operation.dirty) {
       operation.timer = setTimeout(() => flushResumeSave(resumeId, get, set), 0);
-    }else if(!operation.failed){resumeSaveOperations.delete(resumeId);}
+    }else if(!operation.failed&&!operation.readers){resumeSaveOperations.delete(resumeId);}
   }
 };
 
@@ -189,12 +189,14 @@ export const useResumeStore = create((set, get) => ({
     }
 
     set({ activeResume: null, generatedBullets: null, reviewSession: null, reviewError: null, tailoredCopy: null, targetJD: '', generatedCoverLetter: null, isLoading: true, isSaving: false, saveError: null, loadError: null });
+    const trackedSave=resumeSaveOperations.get(id);
+    if(trackedSave)trackedSave.readers=(trackedSave.readers||0)+1;
     try {
       const { data } = await api.get(`/resume/${id}`);
       if (requestSequence !== activeResumeRequestSequence) return false;
 
       const pendingSave=resumeSaveOperations.get(id);
-      const localPayload=pendingSave&&(pendingSave.dirty||pendingSave.inFlight||pendingSave.failed)?pendingSave.payload:null;
+      const localPayload=pendingSave&&(pendingSave.dirty||pendingSave.inFlight||pendingSave.failed||pendingSave===trackedSave)?pendingSave.payload:null;
       const effective=localPayload?{...data,...localPayload}:data;
       const normalizedResume = {
         ...effective,
@@ -236,6 +238,8 @@ export const useResumeStore = create((set, get) => ({
         });
       }
       return false;
+    }finally{
+      if(trackedSave){trackedSave.readers--;if(!trackedSave.readers&&!trackedSave.failed&&!trackedSave.dirty&&!trackedSave.inFlight&&resumeSaveOperations.get(id)===trackedSave)resumeSaveOperations.delete(id);}
     }
   },
 

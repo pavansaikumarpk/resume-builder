@@ -23,10 +23,12 @@ async function mobileJourney(engine,ua,width){
  try{
   const context=await browser.newContext({viewport:{width,height:720},deviceScaleFactor:2,isMobile:true,hasTouch:true,userAgent:ua,acceptDownloads:true});
   const events=[],errors=[],calls={signup:0,create:0,save:0};
+  let failSave=false;const feedback=[];
   let current=structuredClone(resume);
   await context.route('**/api/**',async route=>{
    const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
    const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+   if(path==='/api/feedback'){feedback.push(req.postDataJSON());return route.fulfill({status:204});}
    if(path==='/api/telemetry'){
     const data=JSON.parse(req.postData());
     assert.deepEqual(Object.keys(data).sort(),['browser','device','elapsedMs','event','outcome']);
@@ -36,11 +38,11 @@ async function mobileJourney(engine,ua,width){
     if(++calls.signup===1)return json({message:'Rate limited'},429);
     return json(user,201);
    }
-   if(path==='/api/resume'&&method==='GET')return json([]);
+   if(path==='/api/resume'&&method==='GET')return json(calls.create?[current]:[]);
    if(path==='/api/resume'&&method==='POST'){calls.create++;return json(current,201);}
    if(path==='/api/resume/'+id&&method==='GET')return json(current);
    if(path==='/api/resume/'+id&&method==='PUT'){
-    calls.save++;current={...current,...req.postDataJSON()};return json(current);
+    calls.save++;if(failSave)return json({message:'Temporary save error'},503);current={...current,...req.postDataJSON()};return json(current);
    }
    if(path==='/api/ai/tailor-resume')return json(review);
    if(path==='/api/usage/ai')return json({today:{},history:[]});
@@ -66,6 +68,12 @@ async function mobileJourney(engine,ua,width){
   await createAccount.tap();
   await page.waitForURL('**/dashboard');
   await page.getByText('No resumes yet',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Give feedback',exact:true}).click();
+  await page.getByRole('button',{name:'4 out of 5',exact:true}).click();
+  await page.getByRole('button',{name:'Send feedback',exact:true}).click();
+  await page.getByText('Thanks for helping us improve HaveResume.').waitFor();
+  assert.equal(feedback.length,1);assert.equal(feedback[0].source,'dashboard');assert.equal(feedback[0].rating,4);
+  assert.deepEqual(Object.keys(feedback[0]).sort(),['browser','category','device','note','rating','source','submissionId']);
   await checkWidth(page);
   await page.getByRole('button',{name:'New resume',exact:true}).click();
   await page.waitForURL('**/workspace/'+id);
@@ -87,6 +95,7 @@ async function mobileJourney(engine,ua,width){
   await impactCard.getByRole('checkbox',{name:'I confirm that this wording accurately describes my experience.'}).check();
   assert.equal(await applyIdea.isEnabled(),true);
   await applyIdea.click();
+  assert.equal(await page.getByRole('button',{name:'Rate this',exact:true}).count(),0,'contextual feedback should respect seven-day snooze');
   await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();
   await page.getByRole('button',{name:'Prepare PDF',exact:true}).waitFor();
   await checkWidth(page);
@@ -111,6 +120,22 @@ async function mobileJourney(engine,ua,width){
   assert.ok(events.some(e=>e.event==='signup_session_ready'&&e.device==='mobile'));
   assert.ok(events.some(e=>e.event==='recommendation_applied'));
   assert.ok(events.some(e=>e.event==='pdf_generate'&&e.outcome==='ok'));
+  // Save failure, leave/reopen the same resume, and explicitly retry.
+  failSave=true;
+  await page.getByRole('button',{name:'AI Tailor',exact:true}).click();
+  await page.getByRole('button',{name:'Undo last',exact:true}).click();
+  await page.getByRole('button',{name:'Retry save',exact:true}).waitFor();
+  page.once('dialog',dialog=>dialog.accept());
+  await page.getByRole('button',{name:'Back to dashboard',exact:true}).click();
+  await page.waitForURL('**/dashboard');
+  await page.getByRole('button',{name:'Open',exact:true}).click();
+  await page.waitForURL('**/workspace/'+id);
+  await page.getByRole('button',{name:'Retry save',exact:true}).waitFor();
+  failSave=false;
+  await page.getByRole('button',{name:'Retry save',exact:true}).click();
+  await page.getByRole('button',{name:'Retry save',exact:true}).waitFor({state:'hidden'});
+  for(let i=0;i<40&&current.resumeData.experience?.[0]?.description?.[0]!=='Built APIs';i++)await delay(100);
+  assert.equal(current.resumeData.experience[0].description[0],'Built APIs');
   assert.deepEqual(errors,[]);
   console.log(engine.name()+' mobile '+width+'px: signup recovery, verified review, confirmed impact idea, autosave, PDF bytes, telemetry PASS');
  }finally{await browser.close();}
@@ -125,9 +150,10 @@ async function guestJourney(){
   await staticPage.getByRole('link',{name:'Check my resume'}).waitFor();
   await staticContext.close();
   const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36'});
-  const requests=[];
+  const requests=[];let feedbackAttempt=0;
   await context.route('**/api/**',r=>{
    const path=new URL(r.request().url()).pathname;requests.push({path,body:r.request().postData()});
+   if(path==='/api/feedback'&&++feedbackAttempt===1)return r.fulfill({status:503});
    return r.fulfill({status:204});
   });
   await context.route('https://**/*',r=>r.abort());
@@ -143,7 +169,28 @@ async function guestJourney(){
   for(let i=0;i<20&&!requests.some(r=>r.body?.includes('guest_check_complete'));i++)await delay(100);
   assert.ok(requests.every(r=>r.path==='/api/telemetry'&&!/Private fictional sample|PostgreSQL|Backend developer/.test(r.body||'')),'Guest resume text left browser');
   assert.ok(requests.some(r=>r.body?.includes('guest_check_complete')));
-  console.log('Static first render + mobile no-login local keyword check PASS');
+  await page.getByRole('button',{name:'Not now',exact:true}).click();
+  assert.equal(await page.getByRole('button',{name:'Rate this',exact:true}).count(),0);
+  await page.getByRole('button',{name:'Check matching terms'}).click();
+  assert.equal(await page.getByRole('button',{name:'Rate this',exact:true}).count(),0);
+  await page.goto(origin+'/feedback?source=guest_check');
+  await page.getByRole('heading',{name:'Help us make HaveResume better'}).waitFor();
+  await page.getByRole('button',{name:'3 out of 5',exact:true}).click();
+  await page.getByLabel('What could be better? (optional)').selectOption('speed');
+  await page.getByRole('button',{name:'Add a comment (optional)',exact:true}).click();
+  await page.getByRole('textbox',{name:'Your feedback'}).fill('Could load faster');
+  const submit=page.getByRole('button',{name:'Send feedback',exact:true});
+  await submit.click();
+  await page.getByRole('alert').filter({hasText:'Could not send feedback'}).waitFor();
+  assert.equal(await page.getByRole('textbox',{name:'Your feedback'}).inputValue(),'Could load faster');
+  await submit.click();
+  await page.getByText('Thanks for helping us improve HaveResume.').waitFor();
+  const submissions=requests.filter(r=>r.path==='/api/feedback').map(r=>JSON.parse(r.body));
+  assert.equal(submissions.length,2);assert.deepEqual(submissions[0],submissions[1]);
+  assert.equal(submissions[0].rating,3);assert.equal(submissions[0].category,'speed');
+  assert.ok(!JSON.stringify(submissions).includes('Private fictional sample'));
+  await checkWidth(page);
+  console.log('Static first render + guest check + feedback snooze/retry/idempotency PASS');
  }finally{await browser.close();}
 }
 

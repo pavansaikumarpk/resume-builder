@@ -649,7 +649,7 @@ const optimizeBullet=async(req,res)=>{
    });
   });
   const point=result.items.find(p=>p.kind==='bullet');
-  return res.json({success:true,options:point?.action==='modify'?point.options.map(x=>x.text):[],message:'Only source-backed material improvements are shown.'});
+  return res.json({success:true,options:point?.action==='modify'?point.options.filter(x=>!x.requiresConfirmation).map(x=>x.text):[],message:'Only source-backed material improvements are shown.'});
  }catch(error){
   const status=error.response?.status===429?429:error.status===503?503:['ECONNABORTED','ETIMEDOUT','ERR_CANCELED'].includes(error.code)?504:502;
   return res.status(status).json({success:false,error:'Could not verify a better point right now. Your original is unchanged.'});

@@ -10,8 +10,12 @@ const box='rounded-xl border border-zinc-200 bg-white p-3 space-y-2';
 function PointCard({point,applied,skipped,onApply,onSkip,disabled}){
  const [selected,setSelected]=useState(0);
  const [edits,setEdits]=useState({});
+ const [confirmed,setConfirmed]=useState({});
  const value=edits[selected]??point.options[selected]?.text??'';
  const action=point.action;
+ const conditional=point.options[selected]?.requiresConfirmation===true;
+ const unresolved=conditional&&/\[[^\]]*\]|\[|\]/.test(value);
+ const ready=!conditional||(!unresolved&&confirmed[selected]===true);
  return <article className={box}>
    <div className="flex items-center justify-between gap-2 text-[11px]">
      <span className="font-semibold text-zinc-700">{label[action]}{point.priority==='high'?' · High priority':''}</span>
@@ -22,12 +26,13 @@ function PointCard({point,applied,skipped,onApply,onSkip,disabled}){
    {point.jdQuote&&<p className="text-[11px] text-sky-800 break-words"><strong>JD:</strong> {point.jdQuote}</p>}
    <p className="text-xs text-zinc-600 leading-relaxed break-words">{point.reason}</p>
    {['modify','add'].includes(action)&&point.options.map((option,i)=><div key={i} className={'rounded-lg border p-2 '+(selected===i?'border-cyan-500 bg-cyan-50/30':'border-zinc-200')}>
-     <label className="flex gap-2 items-center text-xs font-semibold"><input type="radio" checked={selected===i} onChange={()=>setSelected(i)} disabled={applied||disabled}/>{i===0?'Option 1 · Recommended':'Option 2 · Alternative'}</label>
-     <textarea aria-label={'Option '+(i+1)+' wording'} rows={point.kind==='text'?5:point.kind==='skill'?1:3} className="mt-2 w-full rounded-md border border-zinc-200 bg-white p-2 text-base sm:text-xs leading-relaxed text-zinc-900" value={edits[i]??option.text} onFocus={()=>setSelected(i)} onChange={e=>setEdits(old=>({...old,[i]:e.target.value}))} disabled={applied||disabled}/>
+     <label className="flex gap-2 items-center text-xs font-semibold"><input type="radio" checked={selected===i} onChange={()=>setSelected(i)} disabled={applied||disabled}/>{option.requiresConfirmation?'Impact idea · Confirm your facts':i===0?'Option 1 · Recommended':'Option 2 · Alternative'}</label>
+     <textarea aria-label={'Option '+(i+1)+' wording'} rows={point.kind==='text'?5:point.kind==='skill'?1:3} className="mt-2 w-full rounded-md border border-zinc-200 bg-white p-2 text-base sm:text-xs leading-relaxed text-zinc-900" value={edits[i]??option.text} onFocus={()=>setSelected(i)} onChange={e=>{setEdits(old=>({...old,[i]:e.target.value}));setConfirmed(old=>({...old,[i]:false}));}} disabled={applied||disabled}/>
      {option.reason&&<p className="mt-1 text-[11px] text-zinc-500">{option.reason}</p>}
+     {option.requiresConfirmation&&<div className="mt-2 rounded-md bg-amber-50 p-2 text-xs text-amber-900 space-y-2"><p>This idea includes details not established by your resume. Replace every bracketed field with your real information, or edit the wording.</p><label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={confirmed[i]===true} disabled={applied||disabled||/\[|\]/.test(edits[i]??option.text)} onChange={e=>{setSelected(i);setConfirmed(old=>({...old,[i]:e.target.checked}));}}/>I confirm that this wording accurately describes my experience.</label></div>}
    </div>)}
    {action!=='keep'&&!applied&&<div className="flex gap-2">
-    <button type="button" disabled={disabled||(action!=='remove'&&!value.trim())} onClick={()=>onApply(point,value)} className={'flex-1 rounded-lg px-3 min-h-[44px] py-2 text-xs font-semibold disabled:opacity-50 '+(action==='remove'?'border border-red-200 text-red-700 hover:bg-red-50':'bg-cyan-700 text-white hover:bg-cyan-800')}>{action==='modify'?'Replace with option '+(selected+1):action==='add'?'Add selected option':'Remove point'}</button>
+    <button type="button" disabled={disabled||!ready||(action!=='remove'&&!value.trim())} onClick={()=>onApply(point,value,selected,confirmed[selected]===true)} className={'flex-1 rounded-lg px-3 min-h-[44px] py-2 text-xs font-semibold disabled:opacity-50 '+(action==='remove'?'border border-red-200 text-red-700 hover:bg-red-50':'bg-cyan-700 text-white hover:bg-cyan-800')}>{action==='modify'?'Replace with option '+(selected+1):action==='add'?'Add selected option':'Remove point'}</button>
     <button type="button" disabled={disabled} onClick={()=>onSkip(point.id)} className="rounded-lg border border-zinc-200 px-3 min-h-[44px] py-2 text-xs font-semibold text-zinc-600 disabled:opacity-50">{skipped?'Restore':'Skip'}</button>
    </div>}
  </article>;
@@ -58,8 +63,8 @@ export const AnalysisPanel=()=>{
  },[items]);
  const visible=p=>filter==='all'||(filter==='kept'?p.action==='keep':filter==='skipped'?skipped.has(p.id):filter==='applied'?applied.has(p.id):p.action!=='keep'&&!applied.has(p.id)&&!skipped.has(p.id));
  const start=async()=>{setLocalError('');setFilter('pending');setRevision(v=>v+1);await generate(jd);};
- const onApply=(p,value)=>{
-   const r=apply({...p,value});
+ const onApply=(p,value,optionIndex,confirmed)=>{
+   const r=apply({...p,value,optionIndex,confirmed});
    setLocalError(r.ok?'':r.message);
  };
  return <div className="h-full flex flex-col bg-[#fbfdff] font-sans">
@@ -76,13 +81,13 @@ export const AnalysisPanel=()=>{
        <p className="text-right text-[11px] text-zinc-500">{jd.length.toLocaleString()} / 30,000</p>
        {jd.trim().length>=20&&match.total>0&&<details className={box}><summary className="cursor-pointer text-xs font-semibold text-slate-700">Instant technical match · {match.mentioned.length}/{match.total} terms found</summary><div className="mt-2"><QuickMatchResult match={match}/></div></details>}
        <button type="button" onClick={start} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm flex justify-center gap-2 items-center disabled:opacity-50">{loading?<Loader2 size={16} className="animate-spin"/>:<Sparkles size={16}/>} {loading?'Reviewing and verifying…':'Tailor for this job'}</button>
-       <div role="status" className={box+' text-xs text-zinc-600 leading-relaxed'}>{loading?'The AI is reviewing wording against your actual evidence and checking the proposed improvements. You can still view your resume. No changes will be made until you choose them.':'Get one or two strong alternatives only where useful. Keep good points automatically, replace weaker ones, or choose to remove redundant content. Your resume stays editable throughout.'}</div>
+       <div role="status" className={box+' text-xs text-zinc-600 leading-relaxed'}>{loading?'The AI is reviewing wording against your actual evidence and checking the proposed improvements. You can still view your resume. No changes will be made until you choose them.':'Get strong alternatives and optional ideas for measurable achievements only where useful. Keep good points automatically, replace weaker ones, or choose to remove redundant content. Your resume stays editable throughout.'}</div>
      </>}
      {result&&<>
        <div className={box}>
         <div className="flex justify-between items-center"><h3 className="text-sm font-bold">Review complete</h3><button type="button" disabled={!applied.size||importing||loading} onClick={()=>{const r=undo();setLocalError(r.ok?'':r.message);}} className="flex gap-1 items-center text-xs text-zinc-600 disabled:opacity-40"><Undo2 size={14}/> Undo last</button></div>
         <div className="grid grid-cols-3 gap-1 text-center">{[[result.reviewedPointCount,'Reviewed'],[pending,'Pending'],[applied.size,'Applied']].map(([v,l])=><div key={l} className="bg-zinc-50 rounded-md py-2"><div className="text-lg font-bold">{v}</div><div className="text-[10px] text-zinc-500">{l}</div></div>)}</div>
-        <p className="text-[11px] text-zinc-600">{kept} original points retained. Only verified suggested changes appear under Pending. Apply an option to update the editor and PDF preview.</p>
+        <p className="text-[11px] text-zinc-600">{kept} original points retained. Pending includes verified rewrites and clearly labeled optional impact ideas. Confirm any new facts before applying. Apply an option to update the editor and PDF preview.</p>
         <details><summary className="text-xs text-zinc-600 cursor-pointer">View target JD</summary><p className="text-xs text-zinc-600 mt-2 whitespace-pre-wrap max-h-48 overflow-y-auto">{jd}</p></details>
        </div>
        <nav aria-label="Recommendation filters" className="sticky top-0 z-10 rounded-lg border bg-white p-1 flex flex-wrap gap-1">

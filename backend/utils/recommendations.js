@@ -3,6 +3,7 @@ const {inventory,exactRows,numericSafe}=require('./draftCompat');
 const prompts=require('./recommendationPrompts.json');
 const schemas=require('./recommendationSchemas.json');
 const {expandDraftRows,groupProposals,rankVerifiedOptions}=require('./reviewEfficiency');
+const {usableImpactIdea}=require('./impactIdeas');
 const arr=v=>Array.isArray(v)?v:[];
 const txt=v=>typeof v==='string'?v.trim():'';
 const norm=v=>txt(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,' ').trim();
@@ -69,6 +70,7 @@ async function createRecommendations(data,jd,call){
   return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact)},Math.min(4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
+ const ideas=new Map(batches.flatMap(m=>[...(m.impactIdeas||[])]));
  const decisions=new Map(),proposals=[];
  const keep=(p,reason)=>({...p,original:p.kind==='bulletAdd'?'':p.source,action:'keep',options:[],reason:txt(reason).slice(0,260),priority:'none'});
  for(const p of all){
@@ -116,6 +118,17 @@ async function createRecommendations(data,jd,call){
    }
   }
   if(selected){const {v,verdict}=selected;decisions.set(p.id,{...p,original:p.kind==='bulletAdd'?'':p.source,action:v.action,options,reason:v.reason.slice(0,260),jdQuote:v.jdQuote,priority:verdict.impact,qualityStatus:'verified'});}
+ }
+ // Optional creative alternatives are never passed off as verified facts.
+ // They must be completed and explicitly confirmed by the candidate.
+ for(const p of all){
+  const idea=ideas.get(p.id),current=decisions.get(p.id);
+  if(!usableImpactIdea(p,idea)||!['keep','modify'].includes(current.action))continue;
+  if(current.action==='modify'){
+   current.options=[...current.options.slice(0,1),idea];
+  }else{
+   decisions.set(p.id,{...current,action:'modify',options:[idea],reason:'Potential opportunity to make the achievement more specific, if supported by your experience.',priority:'medium',qualityStatus:'needs_confirmation'});
+  }
  }
  // Preserve at least one source point per entry; removals remain user-controlled.
  const flatSections=new Map();

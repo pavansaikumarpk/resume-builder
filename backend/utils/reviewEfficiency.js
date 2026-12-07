@@ -1,4 +1,5 @@
 const {exactRows}=require('./draftCompat');
+const {collectImpactIdeas}=require('./impactIdeas');
 const keptReason='Original retained by the review; no material change recommended.';
 function expandDraftRows(raw,ids){
  // Compatibility for complete legacy responses only; strict provider schema
@@ -7,7 +8,9 @@ function expandDraftRows(raw,ids){
  if(!Array.isArray(raw.keptIds)||!Array.isArray(raw.decisions))throw Error('Incomplete AI decisions');
  const kept=raw.keptIds.map(id=>({id,action:'keep',options:[],reason:keptReason,jdQuote:''}));
  if(raw.decisions.some(row=>!row||!['modify','remove','add'].includes(row.action)))throw Error('Invalid AI decision');
- return exactRows([...kept,...raw.decisions],ids);
+ const rows=exactRows([...kept,...raw.decisions],ids);
+ rows.impactIdeas=collectImpactIdeas(raw.impactIdeas,ids);
+ return rows;
 }
 function groupProposals(proposals,limit=24){
  const groups=new Map();

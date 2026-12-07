@@ -46,11 +46,35 @@
         "items": {
           "type": "string"
         }
+      },
+      "impactIdeas": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "template": {
+              "type": "string"
+            },
+            "question": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "template",
+            "question"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
       "keptIds",
-      "decisions"
+      "decisions",
+      "impactIdeas"
     ],
     "additionalProperties": false
   },

@@ -433,7 +433,10 @@ export const useResumeStore = create((set, get) => ({
   applyReviewChange: (op) => {
     const {activeResume,reviewSession,updateResumeData}=get();
     if (!reviewSession || activeResume?._id!==reviewSession.resumeId) return {ok:false,message:'Review the current resume first.'};
-    const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...op,newId:uuidv4(),newCategoryId:uuidv4()});
+    const source=get().generatedBullets?.items?.find(p=>p.id===op.id);
+    if(!source)return {ok:false,message:'This recommendation is no longer available.'};
+    if(source.options.length&&(!Number.isInteger(op.optionIndex)||!source.options[op.optionIndex]))return {ok:false,message:'Select a valid recommendation first.'};
+    const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...source,value:op.value,optionIndex:op.optionIndex,confirmed:op.confirmed,newId:uuidv4(),newCategoryId:uuidv4()});
     if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});reportEvent('recommendation_applied');}
     return result;
   },

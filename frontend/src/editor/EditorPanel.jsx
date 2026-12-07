@@ -98,9 +98,11 @@ export const EditorPanel = () => {
 
   const handleDragEnd = (event) => {
     const { active, over } = event;
+    if (!over || !active || active.id === over.id) return;
     if (active.id !== over.id) {
       const oldIndex = sections.findIndex((s) => s.key === active.id);
       const newIndex = sections.findIndex((s) => s.key === over.id);
+      if(oldIndex<0||newIndex<0)return;
       updateResumeData({ ...resumeData, sections: arrayMove(sections, oldIndex, newIndex) });
     }
   };

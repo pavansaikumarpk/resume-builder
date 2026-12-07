@@ -108,7 +108,7 @@ export const LandingPage = () => {
         </section>
       </main>
 
-      <footer className="border-t border-blue-100 bg-white"><div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-400"><span>© {new Date().getFullYear()} haveResume.</span><div className="flex flex-wrap gap-4"><a href="/privacy.html" className="hover:text-blue-600">Privacy &amp; data use</a><Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link></div></div></footer>
+      <footer className="border-t border-blue-100 bg-white"><div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-400"><span>© {new Date().getFullYear()} haveResume.</span><div className="flex flex-wrap gap-4"><Link to="/feedback" className="hover:text-blue-600">Give feedback</Link><a href="/privacy.html" className="hover:text-blue-600">Privacy &amp; data use</a><Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link></div></div></footer>
     </div>
   );
 };

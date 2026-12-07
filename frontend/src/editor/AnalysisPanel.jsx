@@ -3,6 +3,7 @@ import {Sparkles,Loader2,Target,AlertCircle,Check,Undo2,RotateCcw} from 'lucide-
 import {useResumeStore} from '../store/useResumeStore';
 import {quickMatch,resumeEvidence} from '../utils/quickMatch.js';
 import {QuickMatchResult} from '../components/QuickMatchResult';
+import FeedbackPanel from '../components/FeedbackPanel';
 
 const rank=p=>p.priority==='high'?2:p.priority==='medium'?1:0;
 const label={modify:'Replace',remove:'Remove',add:'Add',keep:'Keep'};
@@ -75,6 +76,7 @@ export const AnalysisPanel=()=>{
    </header>
    {(localError||error)&&<div role="alert" className="shrink-0 flex gap-2 bg-red-50 border-b border-red-100 p-3 text-xs text-red-800"><AlertCircle size={15}/><span>{localError||error}</span></div>}
    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-3 pb-16">
+     {error&&!loading&&<FeedbackPanel source="ai_error" initialCategory="ai_quality" label="Report an AI problem" question="What went wrong with the review?"/>}
      {!result&&<>
        <label htmlFor="target-jd" className="flex items-center gap-2 text-xs font-semibold"><Target size={14}/> Target job description</label>
        <textarea id="target-jd" value={jd} onChange={e=>setJD(e.target.value)} disabled={loading} maxLength={30000} rows={11} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-base sm:text-sm leading-relaxed"/>
@@ -90,6 +92,7 @@ export const AnalysisPanel=()=>{
         <p className="text-[11px] text-zinc-600">{kept} original points retained. Pending includes verified rewrites and clearly labeled optional impact ideas. Confirm any new facts before applying. Apply an option to update the editor and PDF preview.</p>
         <details><summary className="text-xs text-zinc-600 cursor-pointer">View target JD</summary><p className="text-xs text-zinc-600 mt-2 whitespace-pre-wrap max-h-48 overflow-y-auto">{jd}</p></details>
        </div>
+       {(applied.size>0||pending===0)&&<FeedbackPanel source="ai_review" prompt question="Were the AI suggestions useful?"/>}
        <nav aria-label="Recommendation filters" className="sticky top-0 z-10 rounded-lg border bg-white p-1 flex flex-wrap gap-1">
         {[['pending','Pending '+pending],['all','All'],['kept','Kept '+kept],['skipped','Skipped '+skipped.size],['applied','Applied '+applied.size]].map(([id,t])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={'flex-1 rounded-md px-2 py-2 text-[11px] font-semibold whitespace-nowrap '+(filter===id?'bg-zinc-900 text-white':'text-zinc-600 hover:bg-zinc-50')}>{t}</button>)}
        </nav>

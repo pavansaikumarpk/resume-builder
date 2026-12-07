@@ -9,6 +9,7 @@ const PublicPortfolioPage = lazy(() => import('./portfolio/PublicPortfolioPage')
 const TemplatesPage = lazy(() => import('./templates/TemplatesPage'));
 const AIUsageBadge=lazy(()=>import('./components/AIUsageBadge'));
 const GuestCheck=lazy(()=>import('./landing/GuestCheck'));
+const FeedbackPage=lazy(()=>import('./landing/FeedbackPage'));
 import {getToken} from './utils/sessionStorage.js';
 import {ExperienceTelemetry} from './components/ExperienceTelemetry';
 
@@ -26,6 +27,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/check" element={<GuestCheck/>} />
+        <Route path="/feedback" element={<FeedbackPage/>} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
 

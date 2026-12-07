@@ -129,9 +129,12 @@ export const useResumeStore = create((set, get) => ({
       customSections.forEach((section) => {
         const key = 'custom_' + uuidv4().slice(0, 8);
         const isList = section.items.length > 0;
+        const text=typeof section.text==='string'?section.text.trim():'';
+        const itemText=section.items.join('\n').trim();
+        const bullets=text&&!section.items.some(x=>x.trim()===text)&&text!==itemText?[text,...section.items]:section.items;
         dynamicSections.push({ key, title: section.title, isCustom: true, type: isList ? 'list' : 'text' });
         customDataPayload[key] = isList
-          ? [{ title: '', date: '', bulletPoints: section.items, id: uuidv4() }]
+          ? [{ title: '', date: '', bulletPoints: bullets, id: uuidv4() }]
           : (section.text || '');
       });
       const normalizedSkills = (Array.isArray(imported.skills) ? imported.skills : []).map((category) => ({
@@ -342,6 +345,11 @@ export const useResumeStore = create((set, get) => ({
     get().triggerSave();
   },
 
+  flushPendingSave: () => {
+    const resumeId=get().activeResume?._id||get().activeResume?.id;
+    const operation=resumeSaveOperations.get(resumeId);
+    if(operation?.dirty&&!operation.inFlight){if(operation.timer)clearTimeout(operation.timer);void flushResumeSave(resumeId,get,set);}
+  },
   retrySave: () => {
     if(!get().activeResume||get().isSaving)return;
     set({isSaving:true,saveError:null});get().triggerSave();
@@ -425,7 +433,10 @@ export const useResumeStore = create((set, get) => ({
   applyReviewChange: (op) => {
     const {activeResume,reviewSession,updateResumeData}=get();
     if (!reviewSession || activeResume?._id!==reviewSession.resumeId) return {ok:false,message:'Review the current resume first.'};
-    const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...op,newId:uuidv4(),newCategoryId:uuidv4()});
+    const source=get().generatedBullets?.items?.find(p=>p.id===op.id);
+    if(!source)return {ok:false,message:'This recommendation is no longer available.'};
+    if(source.options.length&&(!Number.isInteger(op.optionIndex)||!source.options[op.optionIndex]))return {ok:false,message:'Select a valid recommendation first.'};
+    const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...source,value:op.value,optionIndex:op.optionIndex,confirmed:op.confirmed,newId:uuidv4(),newCategoryId:uuidv4()});
     if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});reportEvent('recommendation_applied');}
     return result;
   },

@@ -20,7 +20,7 @@ export function SampleDemo(){
   };
   const reset=()=>{dispatch({type:'reset'});choose('project');};
   const undo=()=>{const last=state.history.at(-1);dispatch({type:'undo'});if(last)choose(last);};
-  return <section id="sample-demo" aria-labelledby="sample-heading" className="scroll-mt-24 rounded-2xl border border-blue-100 bg-white shadow-[0_20px_60px_rgba(30,64,175,0.10)] overflow-hidden">
+  return <section aria-labelledby="sample-heading" className="scroll-mt-24 rounded-2xl border border-blue-100 bg-white shadow-[0_20px_60px_rgba(30,64,175,0.10)] overflow-hidden">
     <div className="border-b border-slate-100 p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 id="sample-heading" className="text-base font-bold text-slate-950">Try resume tailoring</h2><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">No sign-up</span></div>
       <p className="mt-1 text-xs leading-relaxed text-slate-500">Interactive sample with fictional data and prewritten suggestions. No live AI request.</p>

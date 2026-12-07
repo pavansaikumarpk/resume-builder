@@ -13,7 +13,7 @@ export default function WorkspacePage() {
   const navigate = useNavigate();
   const location=useLocation();
   const [showTailoredBanner,setShowTailoredBanner]=React.useState(true);
-  const { fetchActiveResume, isLoading, activeResume, isSaving, loadError, saveError, retrySave } = useResumeStore();
+  const { fetchActiveResume, isLoading, activeResume, isSaving, loadError, saveError, retrySave, flushPendingSave } = useResumeStore();
   const [isAiMode, setIsAiMode] = React.useState(false);
   const aiPanelRef = useRef(null);
   const compact=useCompactViewport();
@@ -24,6 +24,15 @@ export default function WorkspacePage() {
   useEffect(() => {
     if (id) {fetchActiveResume(id);setShowTailoredBanner(true);setMobileTab('edit');setPreviewOpened(false);}
   }, [id, fetchActiveResume]);
+
+  useEffect(()=>{
+    if(!isSaving&&!saveError)return;
+    const onBeforeUnload=event=>{event.preventDefault();event.returnValue='';};
+    const onHidden=()=>{if(document.visibilityState==='hidden')flushPendingSave();};
+    window.addEventListener('beforeunload',onBeforeUnload);
+    document.addEventListener('visibilitychange',onHidden);
+    return()=>{window.removeEventListener('beforeunload',onBeforeUnload);document.removeEventListener('visibilitychange',onHidden);};
+  },[isSaving,saveError,flushPendingSave]);
 
   const toggleAiMode = () => {
     const nextState = !isAiMode;
@@ -59,7 +68,7 @@ export default function WorkspacePage() {
       {/* HEADER */}
       <header className="h-14 bg-white border-b border-zinc-100 flex items-center justify-between px-2 sm:px-4 gap-2 z-20 shrink-0 shadow-inner relative">
         <div className="min-w-0 flex items-center gap-2 sm:gap-3">
-          <button onClick={() => navigate('/dashboard')} aria-label="Back to dashboard" className="shrink-0 p-2.5 bg-[#fbfdff] border border-zinc-100 hover:bg-white rounded-md text-zinc-600 hover:text-zinc-900 transition-colors">
+          <button onClick={() => {if(saveError&&!window.confirm('Some changes may not be saved. Leave anyway?'))return;flushPendingSave();navigate('/dashboard');}} aria-label="Back to dashboard" className="shrink-0 p-2.5 bg-[#fbfdff] border border-zinc-100 hover:bg-white rounded-md text-zinc-600 hover:text-zinc-900 transition-colors">
             <ArrowLeft size={16} />
           </button>
           <div className="h-4 w-px bg-zinc-100 mx-1"></div>

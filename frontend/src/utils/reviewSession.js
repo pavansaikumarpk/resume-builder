@@ -50,6 +50,8 @@ export function applyReviewSelection(data,session,op) {
   const value=clean(op.value);
   if (!['modify','remove','add'].includes(op.action)) return fail('Invalid recommendation action.');
   if (op.action!=='remove'&&!value) return fail('Enter nonempty content before applying.');
+  const conditional=op.qualityStatus==='needs_confirmation'||op.options?.[op.optionIndex]?.requiresConfirmation===true;
+  if(conditional&&(op.confirmed!==true||/\[|\]/.test(value)))return fail('Complete every placeholder and confirm the actual facts before applying this idea.');
   let after, meta={};
   if (op.kind==='text') {
     if (clean(before)!==clean(op.original)) return fail('The source text has changed.');

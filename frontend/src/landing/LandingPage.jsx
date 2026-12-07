@@ -1,8 +1,19 @@
-import React from 'react';
+import React,{lazy,Suspense,useEffect,useRef,useState} from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { ArrowRight, Check, Menu, X } from 'lucide-react';
-import { SampleDemo } from './SampleDemo';
+const loadDemo=()=>import('./SampleDemo').then(m=>({default:m.SampleDemo}));
+const SampleDemo=lazy(loadDemo);
+function DeferredDemo(){
+ const ref=useRef(null),[ready,setReady]=useState(false);
+ useEffect(()=>{
+  if(!('IntersectionObserver' in window)){setReady(true);return;}
+  const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setReady(true);observer.disconnect();}},{rootMargin:'300px'});
+  if(ref.current)observer.observe(ref.current);
+  return()=>observer.disconnect();
+ },[]);
+ const teaser=<div className="rounded-2xl border border-blue-100 bg-white p-5 sm:p-8 space-y-3"><p className="text-xs font-semibold text-blue-600">SEE THE DIFFERENCE</p><h2 className="font-bold text-xl">Better wording, same facts.</h2><p className="text-xs text-slate-500">Original point</p><p className="rounded-lg bg-slate-50 p-3 text-sm">Worked on Python APIs for 20 users.</p><p className="text-xs text-emerald-700 font-semibold">Suggested improvement</p><p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Developed Python APIs supporting 20 users.</p><button type="button" onClick={()=>setReady(true)} className="text-sm font-semibold text-blue-700">Explore the interactive sample</button></div>;
+ return <div ref={ref} id="sample-demo" className="scroll-mt-24 min-w-0">{ready?<Suspense fallback={teaser}><SampleDemo/></Suspense>:teaser}</div>;
+}
 
 export const LandingPage = () => {
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -21,7 +32,7 @@ export const LandingPage = () => {
           </Link>
 
           <div className="hidden md:flex items-center gap-7 text-[13px] font-medium text-slate-600">
-            <a href="#sample-demo" className="hover:text-blue-600">Try a sample</a>
+            <Link to="/check" className="hover:text-blue-600">Free resume check</Link><a href="#sample-demo" className="hover:text-blue-600">Try a sample</a>
             <Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link>
             <Link to="/signup" className="px-4 py-2.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-colors shadow-sm">Sign up</Link>
           </div>
@@ -32,7 +43,7 @@ export const LandingPage = () => {
         </nav>
         {menuOpen && (
           <div className="md:hidden border-t border-blue-100 bg-white px-5 py-4 space-y-4">
-            <a href="#sample-demo" onClick={() => setMenuOpen(false)} className="block text-sm text-slate-600">Try a sample</a>
+            <Link to="/check" className="block text-sm text-slate-600">Free resume check</Link><a href="#sample-demo" onClick={() => setMenuOpen(false)} className="block text-sm text-slate-600">Try a sample</a>
             <Link to="/login" onClick={() => setMenuOpen(false)} className="block text-sm text-slate-600">Sign in</Link>
             <Link to="/signup" onClick={() => setMenuOpen(false)} className="block w-full text-center py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold">Sign up</Link>
           </div>
@@ -43,27 +54,27 @@ export const LandingPage = () => {
         <section className="relative overflow-hidden">
           <div className="absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full bg-blue-100/60 blur-3xl pointer-events-none" />
           <div className="absolute top-16 -right-40 w-[520px] h-[520px] rounded-full bg-sky-100/70 blur-3xl pointer-events-none" />
-          <div className="max-w-6xl mx-auto px-5 pt-16 pb-20 lg:pt-24 lg:pb-24 relative">
+          <div className="max-w-6xl mx-auto px-4 sm:px-5 pt-10 pb-12 lg:pt-20 lg:pb-20 relative">
             <div className="grid lg:grid-cols-[0.85fr_1.15fr] gap-10 lg:gap-12 items-center">
-              <motion.div initial={{ opacity: 0, x: -18 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.45 }}>
+              <div>
                 <p className="text-[11px] font-bold tracking-[0.18em] text-blue-600 mb-5">BUILT FOR YOUR NEXT APPLICATION</p>
-                <h1 className="text-[40px] sm:text-5xl lg:text-[56px] font-bold tracking-[-0.045em] leading-[1.04] text-slate-950">
+                <h1 className="text-[34px] sm:text-5xl lg:text-[56px] font-bold tracking-[-0.045em] leading-[1.04] text-slate-950">
                   Tailor your resume.<br /><span className="text-blue-600">Apply with confidence.</span>
                 </h1>
                 <p className="mt-6 max-w-xl text-[17px] leading-8 text-slate-600">Turn college projects and experience into stronger, job-specific resume points. Compare AI suggestions, keep what is accurate, and export an ATS-friendly PDF.</p>
                 <div className="mt-8 flex flex-wrap gap-3">
-                  <a href="#sample-demo" className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 shadow-sm">Try a sample <ArrowRight size={17} /></a>
+                  <Link to="/check" className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 shadow-sm">Check my resume <ArrowRight size={17} /></Link>
                   <Link to="/signup" className="inline-flex items-center justify-center px-5 py-3.5 rounded-lg border border-blue-200 bg-white text-blue-700 font-semibold hover:bg-blue-50">Build my resume</Link>
                 </div>
-                <p className="mt-2 text-xs text-slate-500">Explore the sample without an account.</p>
+                <p className="mt-2 text-xs text-slate-500">Free local keyword check, no account needed. <a href="#sample-demo" className="underline text-blue-700">Try the interactive sample.</a></p>
                 <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-slate-500">
                   <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> ATS-friendly</span>
                   <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> Clean templates</span>
                   <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> PDF export</span>
                 </div>
-              </motion.div>
+              </div>
 
-              <SampleDemo />
+              <DeferredDemo />
 
             </div>
           </div>
@@ -97,7 +108,7 @@ export const LandingPage = () => {
         </section>
       </main>
 
-      <footer className="border-t border-blue-100 bg-white"><div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-400"><span>© {new Date().getFullYear()} haveResume.</span><Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link></div></footer>
+      <footer className="border-t border-blue-100 bg-white"><div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-400"><span>© {new Date().getFullYear()} haveResume.</span><div className="flex flex-wrap gap-4"><a href="/privacy.html" className="hover:text-blue-600">Privacy &amp; data use</a><Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link></div></div></footer>
     </div>
   );
 };

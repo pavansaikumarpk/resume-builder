@@ -119,6 +119,7 @@ export const EditorPanel = () => {
       return;
     }
 
+    if(file.size>5*1024*1024){alert('Choose a PDF smaller than 5 MB.');input.value='';return;}
     try {
       await importResumeFromPdf(file);
     } finally {
@@ -157,6 +158,7 @@ export const EditorPanel = () => {
           </div>
         </div>
 
+        {resumeData.importedText&&<details className="rounded-xl border border-slate-200 bg-white p-3"><summary className="cursor-pointer text-sm font-semibold text-slate-700">Compare with original PDF text</summary><p className="mt-2 text-xs text-slate-500">Check for missing or misplaced content before tailoring. This reference text is private and is not added to the PDF.</p><pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-slate-50 p-3 text-xs text-slate-800 font-sans">{resumeData.importedText}</pre></details>}
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={sections.map(s => s.key)} strategy={verticalListSortingStrategy}>
             

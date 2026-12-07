@@ -13,7 +13,6 @@
             "action": {
               "type": "string",
               "enum": [
-                "keep",
                 "modify",
                 "remove",
                 "add"
@@ -41,10 +40,41 @@
           ],
           "additionalProperties": false
         }
+      },
+      "keptIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "impactIdeas": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "template": {
+              "type": "string"
+            },
+            "question": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "template",
+            "question"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
-      "decisions"
+      "keptIds",
+      "decisions",
+      "impactIdeas"
     ],
     "additionalProperties": false
   },

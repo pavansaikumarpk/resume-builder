@@ -46,13 +46,14 @@ const formatDates = (start, end) => {
     return start || end || '';
 };
 
-const DynamicTemplate = ({ data, documentStyle }) => {
+const DynamicTemplate = ({ data, documentStyle, templateName }) => {
+    const harvard=templateName==='harvard-ats',latex=templateName==='latex-classic';
     const personal = data.personalInfo || data.personalDetails || {};
     const sections = data.sections || [];
     const fullName = personal.name || `${personal.firstName || ''} ${personal.lastName || ''}`.trim() || 'Your Name';
     
     const lineSpacingMap = { tight: '1.15', standard: '1.25', loose: '1.4' };
-    const marginMap = { compact: '28px 36px', standard: '36px 46px', spacious: '46px 56px' };
+    const marginMap = { compact: '32px', standard: '48px', spacious: '64px' };
 
     const currentFontSize = `${documentStyle?.fontSize || 10}pt`;
     const currentFontFamily = documentStyle?.fontFamily === 'Helvetica' ? 'Helvetica, Arial, sans-serif' : '"Times New Roman", Times, serif';
@@ -62,7 +63,9 @@ const DynamicTemplate = ({ data, documentStyle }) => {
     let titleStyle = {
         fontSize: '1.2em', 
         fontWeight: 'bold', 
-        borderBottom: '1px solid #000', 
+        borderBottom: latex?'2px solid #000':'1px solid #000',
+        borderTop: harvard?'1px solid #000':undefined,
+        textAlign: harvard?'center':'left', 
         paddingBottom: '2px', 
         marginBottom: '4px', 
         marginTop: '10px', 
@@ -81,11 +84,11 @@ const DynamicTemplate = ({ data, documentStyle }) => {
           padding: currentPadding 
       }}>
         <div className="resume-section" style={{ textAlign: 'center', marginBottom: '8px' }}>
-          <div style={{ fontSize: '2.2em', fontWeight: 'bold', color: '#000', textTransform: 'uppercase', letterSpacing: '1px', marginBottom: '24px' }}>
+          <div style={{ fontSize: '2.4em', fontWeight: 'bold', color: '#000', textTransform: latex?'none':'uppercase', letterSpacing: templateName==='jakes-resume'?'1px':'normal', marginBottom: '24px' }}>
             {fullName}
           </div>
           <div style={{ fontSize: '0.95em', color: '#000', textAlign: 'center', lineHeight: '1.4', marginBottom: '8px' }}>
-            {[personal.phone, personal.email, personal.linkedin, personal.github, personal.location].filter(Boolean).join('\u00A0\u00A0\u00A0|\u00A0\u00A0\u00A0')}
+            {[personal.phone, personal.email, personal.linkedin?(personal.linkedinLabel||'LinkedIn'):'', personal.github?(personal.githubLabel||'GitHub'):'', personal.location].filter(Boolean).join('\u00A0\u00A0\u00A0|\u00A0\u00A0\u00A0')}
           </div>
         </div>
 
@@ -257,6 +260,10 @@ export const PreviewPanel = ({mobile=false}) => {
   const [exported,setExported]=useState(null);
   const [exportError,setExportError]=useState('');
   const mounted=useRef(false),exportPending=useRef(false);
+  const currentVersion=useRef(null);
+  currentVersion.current={data:activeResume?.resumeData,template:activeResume?.templateName,style:documentStyle};
+  const exportMatches=version=>version&&version.data===currentVersion.current.data&&version.template===currentVersion.current.template&&version.style===currentVersion.current.style;
+  useEffect(()=>{setExported(previous=>previous&&!exportMatches(previous.version)?null:previous);},[activeResume?.resumeData,activeResume?.templateName,documentStyle]);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   useEffect(()=>()=>{if(exported?.url)URL.revokeObjectURL(exported.url);},[exported?.url]);
 
@@ -273,15 +280,15 @@ export const PreviewPanel = ({mobile=false}) => {
   const handleDownload=async()=>{
     if(exportPending.current)return;
     exportPending.current=true;
-    const started=performance.now();
+    const started=performance.now(),version=currentVersion.current;
     setIsExporting(true);setExportError('');setExported(null);
     try{
       const [{pdf},{ResumePDF}]=await Promise.all([import('@react-pdf/renderer'),import('../components/pdf/ResumePDF')]);
       const blob=await pdf(<ResumePDF data={resumeData} templateName={templateName} documentStyle={documentStyle}/>).toBlob();
       if(!blob.size)throw Error('Empty PDF');
       const url=URL.createObjectURL(blob),filename='Resume.pdf';
-      if(!mounted.current){URL.revokeObjectURL(url);return;}
-      setExported({url,filename});
+      if(!mounted.current||!exportMatches(version)){URL.revokeObjectURL(url);if(mounted.current)setExportError('Your resume changed during export. Prepare the latest version again.');return;}
+      setExported({url,filename,version});
       reportEvent('pdf_generate','ok',performance.now()-started);
       // The explicit link below lets mobile browsers save/open a PDF after
       // the asynchronous generation, rather than relying on synthetic clicks.
@@ -302,7 +309,7 @@ export const PreviewPanel = ({mobile=false}) => {
         <div className="bg-[#18181b] rounded-xl border border-zinc-800 p-2 flex flex-col gap-2 w-full max-w-2xl">
             <div className="flex flex-wrap items-center justify-between w-full gap-2 px-1">
                 <div className="flex items-center gap-2">
-                    <span className="hidden md:inline text-zinc-400 text-xs font-semibold uppercase tracking-wider">Preview</span>
+                    <span className="hidden md:inline text-zinc-400 text-xs font-semibold uppercase tracking-wider">Quick preview</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                     <button type="button" aria-label="Choose template" onClick={() => setShowTemplates(true)} className="flex items-center gap-1.5 text-xs font-medium text-zinc-300 hover:text-white hover:bg-zinc-800 px-3 py-1.5 rounded-xl transition-colors">
@@ -337,10 +344,10 @@ export const PreviewPanel = ({mobile=false}) => {
                 </div>
             </div>
             {exportError&&<p role="alert" className="text-xs text-red-200 p-1">{exportError}</p>}
-            {exported&&<div className="flex flex-wrap gap-2 items-center rounded-lg bg-zinc-900 p-2 text-xs text-zinc-200">
+            {exported&&exportMatches(exported.version)&&<div className="flex flex-wrap gap-2 items-center rounded-lg bg-zinc-900 p-2 text-xs text-zinc-200">
               <span>PDF ready.</span>
               <a className="rounded-md bg-indigo-600 px-3 py-2 font-semibold text-white" href={exported.url} download={exported.filename} onClick={()=>reportEvent('pdf_download_click')}>Save PDF</a>
-              <a className="underline px-2 py-2" href={exported.url} target="_blank" rel="noopener noreferrer">Open PDF</a>
+              <a className="underline px-2 py-2" href={exported.url} target="_blank" rel="noopener noreferrer">Open exact PDF</a>
               <span className="text-zinc-400">Prepare again after editing.</span>
             </div>}
             <div className="flex flex-wrap gap-2 items-center text-xs text-zinc-300">
@@ -379,8 +386,9 @@ export const PreviewPanel = ({mobile=false}) => {
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-auto relative custom-scrollbar">
+        <p className="px-3 pt-2 text-center text-[11px] text-zinc-400">Quick layout preview. Prepare PDF to inspect exact fonts, spacing and pagination.</p>
         <ScaledA4Viewer zoom={zoom}>
-          <DynamicTemplate data={resumeData} documentStyle={documentStyle || {}} />
+          <DynamicTemplate data={resumeData} documentStyle={documentStyle || {}} templateName={templateName}/>
         </ScaledA4Viewer>
       </div>
       <TemplateSelector isOpen={showTemplates} onClose={() => setShowTemplates(false)} />

@@ -6,6 +6,7 @@ import api from '../utils/api';
 export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = "" }) => {
   const [isImproving, setIsImproving] = useState(false);
   const [aiOptions, setAiOptions] = useState([]);
+  const [notice,setNotice]=useState('');
   const latest = useRef(value);
   latest.current = value;
   const [source, setSource] = useState(null);
@@ -18,7 +19,7 @@ export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = 
     const original = value;
     setSource(original);
     setIsImproving(true);
-    setAiOptions([]);
+    setAiOptions([]);setNotice('');
     try {
       const { data } = await api.post('/ai/optimize-bullet', { 
           bulletText: value,
@@ -26,9 +27,10 @@ export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = 
       },{timeout:70000});
       if (latest.current === original && Array.isArray(data?.options)) {
           setAiOptions(data.options);
+          if(!data.options.length)setNotice('No verified improvement found. Your original is retained.');
       }
     } catch (error) { 
-      alert("Failed to synthesize AI variations."); 
+      setNotice(error.response?.data?.error||"Could not verify improvements. Your original is unchanged."); 
     } finally { 
       setIsImproving(false); 
     }
@@ -64,6 +66,7 @@ export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = 
         </button>
       </div>
 
+      {notice&&<p role="status" className="text-xs text-slate-600">{notice}</p>}
       {aiOptions.length > 0 && source === value && (
         <div className="flex flex-col gap-2 mt-2 p-3 bg-indigo-50/50 border border-indigo-100 rounded-xl">
             <span className="text-xs font-bold text-indigo-800 uppercase tracking-wider mb-1 flex items-center gap-1">

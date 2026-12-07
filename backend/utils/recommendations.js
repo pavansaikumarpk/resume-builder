@@ -2,6 +2,8 @@ const {validateResumeObject}=require('./resumeSafety');
 const {inventory,exactRows,numericSafe}=require('./draftCompat');
 const prompts=require('./recommendationPrompts.json');
 const schemas=require('./recommendationSchemas.json');
+const {expandDraftRows,groupProposals,rankVerifiedOptions}=require('./reviewEfficiency');
+const {usableImpactIdea}=require('./impactIdeas');
 const arr=v=>Array.isArray(v)?v:[];
 const txt=v=>typeof v==='string'?v.trim():'';
 const norm=v=>txt(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,' ').trim();
@@ -27,7 +29,7 @@ async function validated(call,system,payload,tokens,key,ids,check){
  for(let i=0;i<2;i++){
   try{
    const raw=await call(system,{...payload,repair:i?'Return each expected ID exactly once and use the required schema.':undefined},tokens,{jsonSchema:schemas[key],schemaName:'recommendation_'+key,preferBackup:key==='verdicts',reasoningEffort:'low'});
-   const rows=exactRows(raw?.[key],ids);
+   const rows=key==='decisions'?expandDraftRows(raw,ids):exactRows(raw?.[key],ids);
    if(check&&!Array.from(rows.values()).every(check))throw Error('Invalid review row');
    return rows;
   }catch(e){
@@ -65,14 +67,15 @@ async function createRecommendations(data,jd,call){
  const batches=await limited(chunks(all,batchSize),batch=>{
   const ids=new Set(batch.map(p=>p.id));
   const otherEvidence=context.filter(p=>!ids.has(p.id));
-  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact)},Math.min(4200,900+batch.length*100),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
+  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact)},Math.min(4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
+ const ideas=new Map(batches.flatMap(m=>[...(m.impactIdeas||[])]));
  const decisions=new Map(),proposals=[];
  const keep=(p,reason)=>({...p,original:p.kind==='bulletAdd'?'':p.source,action:'keep',options:[],reason:txt(reason).slice(0,260),priority:'none'});
  for(const p of all){
   const r=rows.get(p.id),reason=txt(r.reason),quote=txt(r.jdQuote);
-  decisions.set(p.id,keep(p,reason));
+  decisions.set(p.id,keep(p,r.action==='keep'?reason:'Original retained: no proposed change passed all quality checks.'));
   if(r.action==='keep')continue;
   const valid=p.kind==='bulletAdd'?r.action==='add':r.action==='modify'&&!!p.source||r.action==='remove'&&!!p.source||r.action==='add'&&p.kind==='text'&&!p.source;
   if(!valid)continue;
@@ -90,19 +93,20 @@ async function createRecommendations(data,jd,call){
    if(accepted.length===2)break;
   }
  }
- const plan=proposals.map(({id,sourceId,kind,source,text,action,itemTitle})=>({id,sourceId,kind,source,text,action,itemTitle}));
+ const plan=proposals.map(({id,sourceId,action,text})=>({id,sourceId,action,text}));
  if(JSON.stringify(plan).length>70000)throw Error('Too many proposed changes');
- const verdictBatches=await limited(chunks(proposals,32),batch=>{
+ const verdictBatches=await limited(groupProposals(proposals,32),batch=>{
   const ids=new Set(batch.map(p=>p.id));
   const sources=new Set(batch.map(p=>p.sourceId));
-  return validated(call,prompts.verify,{jobDescription:jd,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:batch},Math.min(2800,600+batch.length*60),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
+  const checks=batch.map(({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote})=>({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote}));
+  return validated(call,prompts.verify,{jobDescription:jd,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2800,700+batch.length*65),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
  });
  const verdicts=new Map(verdictBatches.flatMap(m=>[...m]));
  const originals=points.filter(p=>p.kind==='bullet');
  const globalAccepted=[];
  for(const p of all){
   const options=[];let selected=null;
-  for(const v of proposals.filter(x=>x.sourceId===p.id)){
+  for(const v of rankVerifiedOptions(proposals.filter(x=>x.sourceId===p.id),verdicts)){
    const verdict=verdicts.get(v.id);
    if(!verdict?.approved||verdict.impact==='low')continue;
    if(v.action!=='remove'&&['bullet','bulletAdd'].includes(p.kind)&&(originals.some(o=>o.id!==p.id&&dup(o.source,v.text))||globalAccepted.some(o=>o.id!==p.id&&dup(o.text,v.text))))continue;
@@ -114,6 +118,17 @@ async function createRecommendations(data,jd,call){
    }
   }
   if(selected){const {v,verdict}=selected;decisions.set(p.id,{...p,original:p.kind==='bulletAdd'?'':p.source,action:v.action,options,reason:v.reason.slice(0,260),jdQuote:v.jdQuote,priority:verdict.impact,qualityStatus:'verified'});}
+ }
+ // Optional creative alternatives are never passed off as verified facts.
+ // They must be completed and explicitly confirmed by the candidate.
+ for(const p of all){
+  const idea=ideas.get(p.id),current=decisions.get(p.id);
+  if(!usableImpactIdea(p,idea)||!['keep','modify'].includes(current.action))continue;
+  if(current.action==='modify'){
+   current.options=[...current.options.slice(0,1),idea];
+  }else{
+   decisions.set(p.id,{...current,action:'modify',options:[idea],reason:'Potential opportunity to make the achievement more specific, if supported by your experience.',priority:'medium',qualityStatus:'needs_confirmation'});
+  }
  }
  // Preserve at least one source point per entry; removals remain user-controlled.
  const flatSections=new Map();

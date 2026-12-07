@@ -20,7 +20,10 @@ export function validateRecommendations(base,result){
    changes++;
    if(p.action==='remove'&&!clean(p.original))throw Error('Invalid removal.');
    if(p.action==='modify'&&!clean(p.original))throw Error('Invalid replacement.');
-   if(p.qualityStatus!=='verified')throw Error('Unverified recommendation.');
+   const conditional=p.options.filter(v=>v?.requiresConfirmation===true);
+   if(conditional.some(v=>p.kind!=='bullet'||p.action!=='modify'||!/\[actual [^\]]+\]/i.test(clean(v.text)))||conditional.length>1)throw Error('Invalid conditional recommendation.');
+   if(p.qualityStatus!=='verified'&&!(p.qualityStatus==='needs_confirmation'&&p.options.length===1&&conditional.length===1))throw Error('Unverified recommendation.');
+   if(p.qualityStatus==='verified'&&conditional.length&&conditional.length===p.options.length)throw Error('Unverified recommendation.');
    if(['modify','add'].includes(p.action)&&(!p.options.length||p.options.some(v=>!clean(v?.text))))throw Error('Missing replacement text.');
    if(p.action==='add'&&p.kind!=='bulletAdd'&&(p.kind!=='text'||clean(p.original)))throw Error('Invalid addition.');
   }

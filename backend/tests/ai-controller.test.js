@@ -350,3 +350,32 @@ test('uses strict JSON schema output for all review types', async () => {
     'resume_bullet_review', 'resume_skills_review', 'resume_text_section_review'
   ].sort());
 });
+
+
+test('compact Groq review keeps complete coverage, rejects invented metrics and reuses identical account review',async()=>{
+ const resumeData={summary:'Developer',experience:[{description:['Worked on Python APIs for 20 users']}],personalInfo:{email:'private@example.invalid'}};
+ const req={user:{_id:'fictional-ai-review-test'},body:{mode:'recommendations',jobDescription:'Develop Python APIs for backend services.',resumeData}};
+ const calls=[];
+ await withAxiosMock(async(_url,body,config)=>{
+  const payload=JSON.parse(body.messages[1].content);calls.push(body.model);
+  assert.equal(body.response_format.json_schema.strict,true);
+  assert.equal(config.maxRedirects,0);
+  assert.ok(!body.messages[1].content.includes('private@example.invalid'));
+  let result;
+  if(payload.points){
+   const p=payload.points.find(x=>x.kind==='bullet');
+   result={keptIds:payload.points.filter(x=>x.id!==p.id).map(x=>x.id),decisions:[{id:p.id,action:'modify',options:['Developed Python APIs for 900 users','Developed Python APIs supporting 20 users'],reason:'Clarifies API development',jdQuote:'Develop Python APIs'}]};
+  }else{
+   assert.equal(payload.proposals.length,1);assert.ok(!JSON.stringify(payload).includes('900 users'));
+   result={verdicts:payload.proposals.map(p=>({id:p.id,approved:true,impact:'high',reason:'Source-backed wording'}))};
+  }
+  return {data:{choices:[{message:{content:JSON.stringify(result)}}]}};
+ },async()=>{
+  const a=makeResponse(),b=makeResponse();
+  await magicTailor(req,a.res);await magicTailor(req,b.res);
+  assert.equal(a.read().statusCode,200);assert.deepEqual(b.read().payload,a.read().payload);
+  assert.equal(a.read().payload.reviewedPointCount,2);
+  assert.equal(a.read().payload.items.find(p=>p.kind==='bullet').options[0].text,'Developed Python APIs supporting 20 users');
+ });
+ assert.deepEqual(calls,['openai/gpt-oss-120b','openai/gpt-oss-20b']);
+});

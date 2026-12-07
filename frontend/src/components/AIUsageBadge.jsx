@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Activity, ChevronDown, RefreshCw } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import api from '../utils/api';
+import {useCompactViewport} from '../utils/useCompactViewport.js';
+import {getToken} from '../utils/sessionStorage.js';
 
 const formatTokens = (value = 0) => {
   if (value < 1000) return String(value);
@@ -11,12 +13,14 @@ const formatTokens = (value = 0) => {
 
 export default function AIUsageBadge() {
   const location = useLocation();
+  const compact=useCompactViewport();
+  const visible=!compact&&location.pathname==='/dashboard';
   const [usage, setUsage] = useState(null);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const loadUsage = useCallback(async () => {
-    if (!localStorage.getItem('token')) return;
+    if (!getToken()) return;
     try {
       setLoading(true);
       const { data } = await api.get('/usage/ai');
@@ -29,6 +33,7 @@ export default function AIUsageBadge() {
   }, []);
 
   useEffect(() => {
+    if(!visible)return;
     loadUsage();
     const interval = window.setInterval(loadUsage, 30000);
     window.addEventListener('focus', loadUsage);
@@ -36,9 +41,9 @@ export default function AIUsageBadge() {
       window.clearInterval(interval);
       window.removeEventListener('focus', loadUsage);
     };
-  }, [loadUsage, location.pathname]);
+  }, [loadUsage, visible]);
 
-  if (!localStorage.getItem('token') || !usage) return null;
+  if (!visible || !getToken() || !usage) return null;
 
   const today = usage.today || {};
   const history = usage.history || [];

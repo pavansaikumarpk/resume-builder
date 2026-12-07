@@ -28,3 +28,6 @@
     scrollbar-width: none;
   }
 }
+@media (max-width: 1023px) {
+ .mobile-workspace input:not([type=checkbox]):not([type=radio]):not([type=file]), .mobile-workspace textarea, .mobile-workspace select { font-size:16px; }
+}

@@ -21,12 +21,12 @@ function PointCard({point,applied,skipped,onApply,onSkip,disabled}){
    <p className="text-xs text-zinc-600 leading-relaxed break-words">{point.reason}</p>
    {['modify','add'].includes(action)&&point.options.map((option,i)=><div key={i} className={'rounded-lg border p-2 '+(selected===i?'border-cyan-500 bg-cyan-50/30':'border-zinc-200')}>
      <label className="flex gap-2 items-center text-xs font-semibold"><input type="radio" checked={selected===i} onChange={()=>setSelected(i)} disabled={applied||disabled}/>{i===0?'Option 1 · Recommended':'Option 2 · Alternative'}</label>
-     <textarea aria-label={'Option '+(i+1)+' wording'} rows={point.kind==='text'?5:point.kind==='skill'?1:3} className="mt-2 w-full rounded-md border border-zinc-200 bg-white p-2 text-xs leading-relaxed text-zinc-900" value={edits[i]??option.text} onFocus={()=>setSelected(i)} onChange={e=>setEdits(old=>({...old,[i]:e.target.value}))} disabled={applied||disabled}/>
+     <textarea aria-label={'Option '+(i+1)+' wording'} rows={point.kind==='text'?5:point.kind==='skill'?1:3} className="mt-2 w-full rounded-md border border-zinc-200 bg-white p-2 text-base sm:text-xs leading-relaxed text-zinc-900" value={edits[i]??option.text} onFocus={()=>setSelected(i)} onChange={e=>setEdits(old=>({...old,[i]:e.target.value}))} disabled={applied||disabled}/>
      {option.reason&&<p className="mt-1 text-[11px] text-zinc-500">{option.reason}</p>}
    </div>)}
    {action!=='keep'&&!applied&&<div className="flex gap-2">
-    <button type="button" disabled={disabled||(action!=='remove'&&!value.trim())} onClick={()=>onApply(point,value)} className={'flex-1 rounded-lg px-3 py-2 text-xs font-semibold disabled:opacity-50 '+(action==='remove'?'border border-red-200 text-red-700 hover:bg-red-50':'bg-cyan-700 text-white hover:bg-cyan-800')}>{action==='modify'?'Replace with option '+(selected+1):action==='add'?'Add selected option':'Remove point'}</button>
-    <button type="button" disabled={disabled} onClick={()=>onSkip(point.id)} className="rounded-lg border border-zinc-200 px-3 py-2 text-xs font-semibold text-zinc-600 disabled:opacity-50">{skipped?'Restore':'Skip'}</button>
+    <button type="button" disabled={disabled||(action!=='remove'&&!value.trim())} onClick={()=>onApply(point,value)} className={'flex-1 rounded-lg px-3 min-h-[44px] py-2 text-xs font-semibold disabled:opacity-50 '+(action==='remove'?'border border-red-200 text-red-700 hover:bg-red-50':'bg-cyan-700 text-white hover:bg-cyan-800')}>{action==='modify'?'Replace with option '+(selected+1):action==='add'?'Add selected option':'Remove point'}</button>
+    <button type="button" disabled={disabled} onClick={()=>onSkip(point.id)} className="rounded-lg border border-zinc-200 px-3 min-h-[44px] py-2 text-xs font-semibold text-zinc-600 disabled:opacity-50">{skipped?'Restore':'Skip'}</button>
    </div>}
  </article>;
 }
@@ -67,7 +67,7 @@ export const AnalysisPanel=()=>{
    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-3 pb-16">
      {!result&&<>
        <label htmlFor="target-jd" className="flex items-center gap-2 text-xs font-semibold"><Target size={14}/> Target job description</label>
-       <textarea id="target-jd" value={jd} onChange={e=>setJD(e.target.value)} disabled={loading} maxLength={30000} rows={11} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-sm leading-relaxed"/>
+       <textarea id="target-jd" value={jd} onChange={e=>setJD(e.target.value)} disabled={loading} maxLength={30000} rows={11} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-base sm:text-sm leading-relaxed"/>
        <p className="text-right text-[11px] text-zinc-500">{jd.length.toLocaleString()} / 30,000</p>
        <button type="button" onClick={start} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm flex justify-center gap-2 items-center disabled:opacity-50">{loading?<Loader2 size={16} className="animate-spin"/>:<Sparkles size={16}/>} {loading?'Reviewing every point…':'Tailor for this job'}</button>
        <div role="status" className={box+' text-xs text-zinc-600 leading-relaxed'}>{loading?'Checking relevance, facts and duplicate recommendations. No changes will be made until you choose them.':'Get one or two strong alternatives only where useful. Keep good points automatically, replace weaker ones, or choose to remove redundant content. Your resume stays editable throughout.'}</div>

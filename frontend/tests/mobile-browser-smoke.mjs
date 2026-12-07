@@ -1,0 +1,126 @@
+// Uses only mocked application APIs and fictional data. No production accounts,
+// provider calls, or MongoDB writes. Tests real compiled UI and actual PDF bytes.
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {chromium,webkit} from 'playwright';
+const origin='http://127.0.0.1:4173';
+const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'inherit'});
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const id='01234567890123456789abcd';
+const user={_id:'01234567890123456789abce',username:'Sample Student',email:'sample@example.invalid',token:'fictional-local-test-token'};
+const resume={_id:id,title:'Sample resume',templateName:'jakes-resume',isPublic:false,updatedAt:'2026-12-07T12:00:00Z',resumeData:{summary:'Developer',personalInfo:{firstName:'Sample',lastName:'Student'},sections:[{key:'summary',title:'Professional Summary',isCustom:false}]}};
+const review={success:true,reviewVersion:3,reviewedPointCount:1,changedPointCount:1,items:[{id:'P1',kind:'text',sectionKey:'summary',sectionTitle:'Professional Summary',source:'Developer',original:'Developer',action:'modify',options:[{text:'Software developer',reason:'Clarifies role'},{text:'Backend developer',reason:'Focuses role'}],reason:'Clarifies role',priority:'high',qualityStatus:'verified'}]};
+const checkWidth=async page=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'document overflows viewport');
+async function mobileJourney(engine,ua,width){
+ const browser=await engine.launch({headless:true});
+ try{
+  const context=await browser.newContext({viewport:{width,height:720},deviceScaleFactor:2,isMobile:true,hasTouch:true,userAgent:ua,acceptDownloads:true});
+  const events=[],errors=[],calls={signup:0,create:0,save:0};
+  let current=structuredClone(resume);
+  await context.route('**/api/**',async route=>{
+   const req=route.request(),path=new URL(req.url()).pathname,method=req.method();
+   const json=(data,status=200)=>route.fulfill({status,contentType:'application/json',body:JSON.stringify(data)});
+   if(path==='/api/telemetry'){
+    const data=JSON.parse(req.postData());
+    assert.deepEqual(Object.keys(data).sort(),['browser','device','elapsedMs','event','outcome']);
+    events.push(data);return route.fulfill({status:204});
+   }
+   if(path==='/api/auth/signup'){
+    if(++calls.signup===1)return json({message:'Rate limited'},429);
+    return json(user,201);
+   }
+   if(path==='/api/resume'&&method==='GET')return json([]);
+   if(path==='/api/resume'&&method==='POST'){calls.create++;return json(current,201);}
+   if(path==='/api/resume/'+id&&method==='GET')return json(current);
+   if(path==='/api/resume/'+id&&method==='PUT'){
+    calls.save++;current={...current,...req.postDataJSON()};return json(current);
+   }
+   if(path==='/api/ai/tailor-resume')return json(review);
+   if(path==='/api/usage/ai')return json({today:{},history:[]});
+   return json({message:'Unexpected mock endpoint'},404);
+  });
+  // No third-party requests during the test.
+  await context.route('https://**/*',r=>r.abort());
+  const page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(origin+'/signup');
+  await page.getByText('Open in your browser for Google sign-in',{exact:true}).waitFor();
+  await checkWidth(page);
+  assert.equal(await page.locator('iframe[src*="accounts.google"]').count(),0);
+  await page.getByPlaceholder('Enter your full name').fill('Sample Student');
+  await page.getByPlaceholder('Enter your email address').fill('sample@example.invalid');
+  await page.getByPlaceholder('Enter your password').fill('sample-password');
+  const createAccount=page.getByRole('button',{name:'Create account',exact:true});
+  // Dismiss the soft keyboard as a phone user would before tapping submit.
+  await page.getByPlaceholder('Enter your password').press('Tab');
+  await createAccount.scrollIntoViewIfNeeded();
+  await createAccount.tap();
+  await page.getByRole('alert').filter({hasText:'Too many sign-in attempts'}).waitFor();
+  await createAccount.scrollIntoViewIfNeeded();
+  await createAccount.tap();
+  await page.waitForURL('**/dashboard');
+  await page.getByText('No resumes yet',{exact:true}).waitFor();
+  await checkWidth(page);
+  await page.getByRole('button',{name:'New resume',exact:true}).click();
+  await page.waitForURL('**/workspace/'+id);
+  await page.getByRole('navigation',{name:'Workspace views'}).waitFor();
+  await checkWidth(page);
+  await page.getByRole('button',{name:'AI Tailor',exact:true}).click();
+  await page.getByLabel('Target job description').fill('Backend developer internship requiring experience developing REST APIs and Java applications.');
+  await page.getByLabel('Target job description').press('Tab');
+  await page.getByRole('button',{name:'Tailor for this job',exact:true}).tap();
+  await page.getByRole('button',{name:'Replace with option 1',exact:true}).waitFor();
+  await page.getByRole('radio').nth(1).check();
+  await page.getByRole('button',{name:'Replace with option 2',exact:true}).click();
+  await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();
+  await page.getByRole('button',{name:'Prepare PDF',exact:true}).waitFor();
+  await checkWidth(page);
+  await page.getByRole('button',{name:'Prepare PDF',exact:true}).click();
+  const save=page.getByRole('link',{name:'Save PDF',exact:true});
+  await save.waitFor({timeout:60000});
+  const bytes=await save.evaluate(async link=>{
+   const data=new Uint8Array(await (await fetch(link.href)).arrayBuffer());
+   return {magic:String.fromCharCode(...data.slice(0,4)),size:data.length};
+  });
+  assert.equal(bytes.magic,'%PDF');assert.ok(bytes.size>500);
+  await page.getByRole('button',{name:'Edit',exact:true}).click();
+  await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();
+  await save.waitFor();
+  // Autosave is debounced. Assert the applied option reached the mock database.
+  for(let i=0;i<40&&current.resumeData.summary!=='Backend developer';i++)await delay(100);
+  assert.equal(current.resumeData.summary,'Backend developer');
+  assert.equal(calls.create,1);assert.equal(calls.signup,2);assert.ok(calls.save>=1);
+  for(let i=0;i<20&&!events.some(e=>e.event==='pdf_generate'&&e.outcome==='ok');i++)await delay(100);
+  assert.ok(events.some(e=>e.event==='signup_http'&&e.outcome==='rate_limited'&&e.browser==='embedded'));
+  assert.ok(events.some(e=>e.event==='signup_session_ready'&&e.device==='mobile'));
+  assert.ok(events.some(e=>e.event==='recommendation_applied'));
+  assert.ok(events.some(e=>e.event==='pdf_generate'&&e.outcome==='ok'));
+  assert.deepEqual(errors,[]);
+  console.log(engine.name()+' mobile '+width+'px: signup recovery, review, autosave, PDF bytes, telemetry PASS');
+ }finally{await browser.close();}
+}
+async function desktopJourney(){
+ const browser=await chromium.launch({headless:true});
+ try{
+  const context=await browser.newContext({viewport:{width:1440,height:900}});
+  await context.addInitScript(({token,user})=>{localStorage.setItem('token',token);localStorage.setItem('userInfo',JSON.stringify(user));},{token:user.token,user});
+  await context.route('**/api/**',r=>{
+   if(r.request().url().endsWith('/telemetry'))return r.fulfill({status:204});
+   return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(resume)});
+  });
+  await context.route('https://**/*',r=>r.abort());
+  const page=await context.newPage();
+  await page.goto(origin+'/workspace/'+id);
+  await page.getByRole('button',{name:'AI Co-Pilot'}).waitFor();
+  assert.equal(await page.getByRole('navigation',{name:'Workspace views'}).count(),0);
+  await checkWidth(page);
+  console.log('desktop 1440px resizable workspace PASS');
+ }finally{await browser.close();}
+}
+try{
+ let ready=false;
+ for(let i=0;i<100;i++){try{if((await fetch(origin)).ok){ready=true;break;}}catch{}await delay(100);}
+ assert.ok(ready,'Preview server did not start');
+ await mobileJourney(chromium,'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36 TwitterAndroid',320);
+ await mobileJourney(webkit,'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Twitter for iPhone',390);
+ await desktopJourney();
+}finally{server.kill();}

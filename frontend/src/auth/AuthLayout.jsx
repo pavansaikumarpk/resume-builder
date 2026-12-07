@@ -36,7 +36,7 @@ export const AuthLayout = ({ children, title, subtitle, variant = 'default' }) =
   }
 
   return (
-    <div className="min-h-screen w-full flex bg-[#f5f9ff] font-sans text-slate-900 overflow-hidden">
+    <div className="min-h-[100dvh] w-full flex bg-[#f5f9ff] font-sans text-slate-900">
       <div className="hidden lg:flex w-1/2 bg-gradient-to-br from-[#eef5ff] via-white to-[#dceaff] relative flex-col justify-between p-12 text-slate-900 overflow-hidden border-r border-blue-100">
         <div className="absolute -top-32 -left-24 w-[460px] h-[460px] rounded-full bg-blue-200/50 blur-3xl pointer-events-none" />
         <div className="absolute -bottom-40 -right-20 w-[500px] h-[500px] rounded-full bg-sky-200/50 blur-3xl pointer-events-none" />
@@ -56,10 +56,10 @@ export const AuthLayout = ({ children, title, subtitle, variant = 'default' }) =
         </div>
       </div>
 
-      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center p-6 sm:p-12 relative bg-white">
-        <Link to="/" className="lg:hidden absolute top-8 left-6 flex items-center gap-2 font-bold text-xl tracking-tight"><div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center"><FileText size={16} className="text-white" /></div>Have<span className="text-blue-600">Resume</span></Link>
+      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center p-4 sm:p-12 relative bg-white">
+        <Link to="/" className="lg:hidden self-start mt-2 mb-6 flex items-center gap-2 font-bold text-xl tracking-tight"><div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center"><FileText size={16} className="text-white" /></div>Have<span className="text-blue-600">Resume</span></Link>
         <div className="w-full max-w-sm">
-          <div className="text-center mb-8 mt-10 lg:mt-0"><h2 className="text-3xl font-bold tracking-tight text-slate-950 mb-2">{title}</h2><p className="text-slate-500 text-sm">{subtitle}</p></div>
+          <div className="text-center mb-6 lg:mb-8"><h2 className="text-3xl font-bold tracking-tight text-slate-950 mb-2">{title}</h2><p className="text-slate-500 text-sm">{subtitle}</p></div>
           {children}
         </div>
       </div>

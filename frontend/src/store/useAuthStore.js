@@ -1,76 +1,30 @@
-import { create } from 'zustand';
+import {create} from 'zustand';
 import api from '../utils/api';
+import {authFailureMessage} from '../utils/browserContext.js';
+import {readStoredUser,saveAuth,clearAuth} from '../utils/sessionStorage.js';
+import {reportEvent} from '../utils/telemetry.js';
 
-const readStoredUser = () => {
-  try {
-    const storedUser = localStorage.getItem('userInfo');
-    return storedUser ? JSON.parse(storedUser) : null;
-  } catch {
-    localStorage.removeItem('userInfo');
-    return null;
-  }
-};
-
-export const useAuthStore = create((set) => ({
-  user: readStoredUser(),
-  isLoading: false,
-
-  login: async (email, password) => {
-    set({ isLoading: true });
-    try {
-      const { data } = await api.post('/auth/login', { email, password }, { timeout: 20000 });
-      
-      // 🚀 CRITICAL FIX: Save BOTH userInfo and token
-      localStorage.setItem('userInfo', JSON.stringify(data));
-      if (data.token) localStorage.setItem('token', data.token);
-      
-      set({ user: data, isLoading: false });
-      return { success: true };
-    } catch (error) {
-      set({ isLoading: false });
-      return { success: false, message: error.response?.data?.message || 'Could not sign in. Check your connection and try again.' };
-    }
-  },
-
-  signup: async (username, email, password) => {
-    set({ isLoading: true });
-    try {
-      const { data } = await api.post('/auth/signup', { username, email, password }, { timeout: 20000 });
-      
-      // 🚀 CRITICAL FIX: Save BOTH userInfo and token
-      localStorage.setItem('userInfo', JSON.stringify(data));
-      if (data.token) localStorage.setItem('token', data.token);
-      
-      set({ user: data, isLoading: false });
-      return { success: true };
-    } catch (error) {
-      set({ isLoading: false });
-      return { success: false, message: error.response?.data?.message || 'Could not sign in. Check your connection and try again.' };
-    }
-  },
-
-  googleAuth: async (token) => {
-    set({ isLoading: true });
-    try {
-      const { data } = await api.post('/auth/google', { token }, { timeout: 20000 });
-      
-      // 🚀 CRITICAL FIX: Save BOTH userInfo and token
-      localStorage.setItem('userInfo', JSON.stringify(data));
-      if (data.token) localStorage.setItem('token', data.token);
-      
-      set({ user: data, isLoading: false });
-      return { success: true };
-    } catch (error) {
-      set({ isLoading: false });
-      return { success: false, message: error.response?.data?.message || 'Google Auth Failed' };
-    }
-  },
-
-  logout: () => {
-    // 🚀 CRITICAL FIX: Clear BOTH when logging out
-    localStorage.removeItem('userInfo');
-    localStorage.removeItem('token');
-    set({ user: null });
-    window.location.href = '/login';
-  },
-}));
+export const useAuthStore=create((set,get)=>{
+ const authenticate=async(action,payload)=>{
+  if(get().isLoading)return {success:false,message:'A sign-in request is already in progress.'};
+  set({isLoading:true});
+  reportEvent(action+'_attempt');
+  try{
+   const {data}=await api.post('/auth/'+action,payload,{timeout:20000});
+   saveAuth(data);
+   set({user:data});
+   reportEvent(action+'_session_ready');
+   return {success:true};
+  }catch(error){
+   if(error?.code==='SESSION_STORAGE')reportEvent('session_storage_error','client_error');
+   return {success:false,message:authFailureMessage(error,action)};
+  }finally{set({isLoading:false});}
+ };
+ return {
+  user:readStoredUser(),isLoading:false,
+  login:(email,password)=>authenticate('login',{email,password}),
+  signup:(username,email,password)=>authenticate('signup',{username,email,password}),
+  googleAuth:token=>authenticate('google',{token}),
+  logout:()=>{clearAuth();set({user:null});window.location.href='/login';}
+ };
+});

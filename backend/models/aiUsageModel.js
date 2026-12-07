@@ -15,6 +15,7 @@ const aiUsageSchema = new mongoose.Schema({
     type: Number,
     default: 0,
   },
+  cachedInputTokens: {type:Number,default:0},
   outputTokens: {
     type: Number,
     default: 0,

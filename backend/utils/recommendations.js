@@ -66,7 +66,7 @@ async function createRecommendations(data,jd,call){
  const batches=await limited(chunks(all,batchSize),batch=>{
   const ids=new Set(batch.map(p=>p.id));
   const otherEvidence=context.filter(p=>!ids.has(p.id));
-  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact)},Math.min(5000,1300+batch.length*110),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
+  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact)},Math.min(4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
  const decisions=new Map(),proposals=[];
@@ -93,11 +93,11 @@ async function createRecommendations(data,jd,call){
  }
  const plan=proposals.map(({id,sourceId,action,text})=>({id,sourceId,action,text}));
  if(JSON.stringify(plan).length>70000)throw Error('Too many proposed changes');
- const verdictBatches=await limited(groupProposals(proposals,24),batch=>{
+ const verdictBatches=await limited(groupProposals(proposals,32),batch=>{
   const ids=new Set(batch.map(p=>p.id));
   const sources=new Set(batch.map(p=>p.sourceId));
   const checks=batch.map(({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote})=>({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote}));
-  return validated(call,prompts.verify,{jobDescription:jd,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2600,800+batch.length*68),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
+  return validated(call,prompts.verify,{jobDescription:jd,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2800,700+batch.length*65),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
  });
  const verdicts=new Map(verdictBatches.flatMap(m=>[...m]));
  const originals=points.filter(p=>p.kind==='bullet');

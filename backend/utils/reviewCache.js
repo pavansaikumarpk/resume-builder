@@ -18,7 +18,9 @@ function createReviewCache({ttlMs=120000,maxEntries=16,maxBytes=128*1024,now=Dat
    const json=JSON.stringify(result);
    if(result?.success===true&&Buffer.byteLength(json)<=maxBytes){
     prune();while(cache.size>=maxEntries)cache.delete(cache.keys().next().value);
-    cache.set(key,{json,expires:now()+ttlMs});
+    const entry={json,expires:now()+ttlMs};
+    cache.set(key,entry);
+    const timer=setTimeout(()=>{if(cache.get(key)===entry)cache.delete(key);},ttlMs);timer.unref?.();
    }
    return json;
   });

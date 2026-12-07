@@ -8,6 +8,8 @@ const recordAIUsage = async ({ userId, usage, model }) => {
   const inputTokens = Number(usage.prompt_tokens ?? usage.input_tokens ?? 0);
   const outputTokens = Number(usage.completion_tokens ?? usage.output_tokens ?? 0);
   const totalTokens = Number(usage.total_tokens ?? (inputTokens + outputTokens));
+  const cached=Number(usage.prompt_tokens_details?.cached_tokens??0);
+  const cachedInputTokens=Number.isSafeInteger(cached)&&cached>=0&&cached<=inputTokens?cached:0;
 
   if (![inputTokens, outputTokens, totalTokens].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 10000000)) return;
 
@@ -19,6 +21,7 @@ const recordAIUsage = async ({ userId, usage, model }) => {
     {
       $inc: {
         inputTokens,
+        cachedInputTokens,
         outputTokens,
         totalTokens,
         requests: 1,

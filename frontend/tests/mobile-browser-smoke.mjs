@@ -15,8 +15,8 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const id='01234567890123456789abcd';
 const user={_id:'01234567890123456789abce',username:'Sample Student',email:'sample@example.invalid',token:'fictional-local-test-token'};
-const resume={_id:id,title:'Sample resume',templateName:'jakes-resume',isPublic:false,updatedAt:'2026-12-07T12:00:00Z',resumeData:{summary:'Developer',personalInfo:{firstName:'Sample',lastName:'Student'},sections:[{key:'summary',title:'Professional Summary',isCustom:false}]}};
-const review={success:true,reviewVersion:3,reviewedPointCount:1,changedPointCount:1,items:[{id:'P1',kind:'text',sectionKey:'summary',sectionTitle:'Professional Summary',source:'Developer',original:'Developer',action:'modify',options:[{text:'Software developer',reason:'Clarifies role'},{text:'Backend developer',reason:'Focuses role'}],reason:'Clarifies role',priority:'high',qualityStatus:'verified'}]};
+const resume={_id:id,title:'Sample resume',templateName:'jakes-resume',isPublic:false,updatedAt:'2026-12-07T12:00:00Z',resumeData:{summary:'Developer',personalInfo:{firstName:'Sample',lastName:'Student'},experience:[{company:'Sample employer',description:['Built APIs']}],sections:[{key:'summary',title:'Professional Summary',isCustom:false},{key:'experience',title:'Experience',isCustom:false}]}};
+const review={success:true,reviewVersion:3,reviewedPointCount:2,changedPointCount:2,items:[{id:'P1',kind:'text',sectionKey:'summary',sectionTitle:'Professional Summary',source:'Developer',original:'Developer',action:'modify',options:[{text:'Software developer',reason:'Clarifies role'},{text:'Backend developer',reason:'Focuses role'}],reason:'Clarifies role',priority:'high',qualityStatus:'verified'},{id:'P2',kind:'bullet',sectionKey:'experience',sectionTitle:'Experience',itemIndex:0,bulletIndex:0,original:'Built APIs',source:'Built APIs',action:'modify',options:[{text:'Built APIs serving [actual number of users] users',reason:'How many users were served?',requiresConfirmation:true}],reason:'Potential measurable impact',priority:'medium',qualityStatus:'needs_confirmation'}]};
 const checkWidth=async page=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'document overflows viewport');
 async function mobileJourney(engine,ua,width){
  const browser=await engine.launch({headless:true});
@@ -75,9 +75,18 @@ async function mobileJourney(engine,ua,width){
   await page.getByLabel('Target job description').fill('Backend developer internship requiring experience developing REST APIs and Java applications.');
   await page.getByLabel('Target job description').press('Tab');
   await page.getByRole('button',{name:'Tailor for this job',exact:true}).tap();
-  await page.getByRole('button',{name:'Replace with option 1',exact:true}).waitFor();
-  await page.getByRole('radio').nth(1).check();
-  await page.getByRole('button',{name:'Replace with option 2',exact:true}).click();
+  const summaryCard=page.locator('article').filter({hasText:'Clarifies role'});
+  await summaryCard.getByRole('button',{name:'Replace with option 1',exact:true}).waitFor();
+  await summaryCard.getByRole('radio').nth(1).check();
+  await summaryCard.getByRole('button',{name:'Replace with option 2',exact:true}).click();
+  const impactCard=page.locator('article').filter({hasText:'Potential measurable impact'});
+  const applyIdea=impactCard.getByRole('button',{name:'Replace with option 1',exact:true});
+  await applyIdea.waitFor();assert.equal(await applyIdea.isEnabled(),false);
+  await impactCard.getByRole('textbox',{name:'Option 1 wording'}).fill('Built APIs serving 40 users');
+  assert.equal(await applyIdea.isEnabled(),false);
+  await impactCard.getByRole('checkbox',{name:'I confirm that this wording accurately describes my experience.'}).check();
+  assert.equal(await applyIdea.isEnabled(),true);
+  await applyIdea.click();
   await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();
   await page.getByRole('button',{name:'Prepare PDF',exact:true}).waitFor();
   await checkWidth(page);
@@ -93,8 +102,9 @@ async function mobileJourney(engine,ua,width){
   await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();
   await save.waitFor();
   // Autosave is debounced. Assert the applied option reached the mock database.
-  for(let i=0;i<40&&current.resumeData.summary!=='Backend developer';i++)await delay(100);
+  for(let i=0;i<40&&(current.resumeData.summary!=='Backend developer'||current.resumeData.experience?.[0]?.description?.[0]!=='Built APIs serving 40 users');i++)await delay(100);
   assert.equal(current.resumeData.summary,'Backend developer');
+  assert.equal(current.resumeData.experience[0].description[0],'Built APIs serving 40 users');
   assert.equal(calls.create,1);assert.equal(calls.signup,2);assert.ok(calls.save>=1);
   for(let i=0;i<20&&!events.some(e=>e.event==='pdf_generate'&&e.outcome==='ok');i++)await delay(100);
   assert.ok(events.some(e=>e.event==='signup_http'&&e.outcome==='rate_limited'&&e.browser==='embedded'));
@@ -102,7 +112,7 @@ async function mobileJourney(engine,ua,width){
   assert.ok(events.some(e=>e.event==='recommendation_applied'));
   assert.ok(events.some(e=>e.event==='pdf_generate'&&e.outcome==='ok'));
   assert.deepEqual(errors,[]);
-  console.log(engine.name()+' mobile '+width+'px: signup recovery, review, autosave, PDF bytes, telemetry PASS');
+  console.log(engine.name()+' mobile '+width+'px: signup recovery, verified review, confirmed impact idea, autosave, PDF bytes, telemetry PASS');
  }finally{await browser.close();}
 }
 
@@ -114,7 +124,7 @@ async function guestJourney(){
   await staticPage.getByRole('heading',{name:'Tailor your resume. Apply with confidence.'}).waitFor();
   await staticPage.getByRole('link',{name:'Check my resume'}).waitFor();
   await staticContext.close();
-  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,userAgent:'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36'});
   const requests=[];
   await context.route('**/api/**',r=>{
    const path=new URL(r.request().url()).pathname;requests.push({path,body:r.request().postData()});

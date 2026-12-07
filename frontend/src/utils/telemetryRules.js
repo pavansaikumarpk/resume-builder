@@ -6,6 +6,7 @@ export function apiEvent(method,url){
   const event={'/auth/signup':'signup_http','/auth/login':'login_http','/auth/google':'google_http','/ai/tailor-resume':'tailor_http','/import':'import_http','/resume':'resume_create_http'}[path];
   if(event)return event;
  }
+ if(verb==='get'&&path==='/resume')return 'resume_list_http';
  if(verb==='get'&&/^\/resume\/[a-f0-9]{24}$/i.test(path))return 'resume_open_http';
  if(verb==='put'&&/^\/resume\/[a-f0-9]{24}$/i.test(path))return 'resume_save_http';
  return null;

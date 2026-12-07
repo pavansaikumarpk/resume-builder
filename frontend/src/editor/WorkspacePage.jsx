@@ -13,7 +13,7 @@ export default function WorkspacePage() {
   const navigate = useNavigate();
   const location=useLocation();
   const [showTailoredBanner,setShowTailoredBanner]=React.useState(true);
-  const { fetchActiveResume, isLoading, activeResume, isSaving, loadError, saveError } = useResumeStore();
+  const { fetchActiveResume, isLoading, activeResume, isSaving, loadError, saveError, retrySave } = useResumeStore();
   const [isAiMode, setIsAiMode] = React.useState(false);
   const aiPanelRef = useRef(null);
   const compact=useCompactViewport();
@@ -71,7 +71,7 @@ export default function WorkspacePage() {
               <Cloud size={12} className="animate-pulse text-zinc-400" /> Saving...
             </span>
           )}
-          {saveError && <span role="status" className="ml-2 text-[10px] font-semibold text-red-600" title={saveError}>Save failed</span>}
+          {saveError && <button type="button" onClick={retrySave} className="shrink-0 ml-1 min-h-9 px-2 rounded border border-red-200 text-[11px] font-semibold text-red-700" title={saveError}>Retry save</button>}
         </div>
 
         {!compact&&<button onClick={toggleAiMode} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-200 text-xs font-semibold ${isAiMode ? "bg-[#e0f2fe] border-sky-300 text-sky-700 shadow-inner" : "bg-white border-zinc-200 text-zinc-500 hover:text-zinc-900 hover:bg-[#fafafa]"}`}>

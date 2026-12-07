@@ -23,7 +23,7 @@ export const AiInputField = ({ value, onChange, placeholder, rows = 4, jdText = 
       const { data } = await api.post('/ai/optimize-bullet', { 
           bulletText: value,
           jobDescription: jdText 
-      });
+      },{timeout:70000});
       if (latest.current === original && Array.isArray(data?.options)) {
           setAiOptions(data.options);
       }

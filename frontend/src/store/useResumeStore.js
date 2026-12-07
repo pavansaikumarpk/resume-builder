@@ -98,6 +98,7 @@ export const useResumeStore = create((set, get) => ({
       const formData = new FormData();
       formData.append('resumeFile', file);
       const { data } = await api.post('/import', formData, {
+        timeout:120000,
         // Browser sets the multipart boundary for FormData automatically.
       });
       if (!data.resumeData) throw new Error('The PDF importer returned no resume data.');
@@ -341,6 +342,11 @@ export const useResumeStore = create((set, get) => ({
     get().triggerSave();
   },
 
+  retrySave: () => {
+    if(!get().activeResume||get().isSaving)return;
+    set({isSaving:true,saveError:null});get().triggerSave();
+  },
+
   triggerSave: () => {
     const { activeResume, documentStyle } = get();
     const resumeId = activeResume?._id || activeResume?.id;
@@ -368,7 +374,7 @@ export const useResumeStore = create((set, get) => ({
       const { data } = await api.post('/ai/organize-skills', { 
           skills: currentSkills, 
           jobDescription: jdText || "" 
-      });
+      },{timeout:70000});
       
       const latestResume = get().activeResume;
       if (data.success && data.skills && latestResume?._id === activeResume?._id && latestResume?.resumeData?.skills === currentSkills) {
@@ -420,13 +426,14 @@ export const useResumeStore = create((set, get) => ({
     const {activeResume,reviewSession,updateResumeData}=get();
     if (!reviewSession || activeResume?._id!==reviewSession.resumeId) return {ok:false,message:'Review the current resume first.'};
     const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...op,newId:uuidv4(),newCategoryId:uuidv4()});
-    if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});}
+    if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});reportEvent('recommendation_applied');}
     return result;
   },
   toggleReviewDismissed: (id) => {
     const session=get().reviewSession;
     if(!session||session.history.some(h=>h.id===id)) return;
     const dismissed=session.dismissed||[];
+    if(!dismissed.includes(id))reportEvent('recommendation_skipped');
     set({reviewSession:{...session,dismissed:dismissed.includes(id)?dismissed.filter(x=>x!==id):[...dismissed,id]}});
   },
   undoReviewChange: () => {

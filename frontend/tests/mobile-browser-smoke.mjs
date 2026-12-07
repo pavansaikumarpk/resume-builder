@@ -2,6 +2,13 @@
 // provider calls, or MongoDB writes. Tests real compiled UI and actual PDF bytes.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {readFileSync,statSync} from 'node:fs';
+const builtHtml=readFileSync('dist/index.html','utf8');
+const entry=builtHtml.match(/<script\b[^>]*src="(\/assets\/[^" ]+\.js)"/);
+assert.ok(entry,'Compiled entry script missing');
+const entryBytes=statSync('dist'+entry[1]).size;
+assert.ok(entryBytes<250000,'Initial JavaScript entry exceeds 250 KB');
+console.log('Initial JS entry: '+entryBytes+' bytes (<250 KB budget)');
 import {chromium,webkit} from 'playwright';
 const origin='http://127.0.0.1:4173';
 const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port','4173','--strictPort'],{stdio:'inherit'});
@@ -98,6 +105,38 @@ async function mobileJourney(engine,ua,width){
   console.log(engine.name()+' mobile '+width+'px: signup recovery, review, autosave, PDF bytes, telemetry PASS');
  }finally{await browser.close();}
 }
+
+async function guestJourney(){
+ const browser=await chromium.launch({headless:true});
+ try{
+  const staticContext=await browser.newContext({javaScriptEnabled:false,viewport:{width:390,height:844}});
+  const staticPage=await staticContext.newPage();await staticPage.goto(origin);
+  await staticPage.getByRole('heading',{name:'Tailor your resume. Apply with confidence.'}).waitFor();
+  await staticPage.getByRole('link',{name:'Check my resume'}).waitFor();
+  await staticContext.close();
+  const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const requests=[];
+  await context.route('**/api/**',r=>{
+   const path=new URL(r.request().url()).pathname;requests.push({path,body:r.request().postData()});
+   return r.fulfill({status:204});
+  });
+  await context.route('https://**/*',r=>r.abort());
+  const page=await context.newPage();await page.goto(origin);
+  await page.getByRole('link',{name:'Check my resume',exact:true}).click();
+  await page.waitForURL('**/check');
+  await page.getByRole('heading',{name:'Check your resume for a job'}).waitFor();
+  await page.getByRole('textbox',{name:'Your resume'}).fill('Private fictional sample: Developed Python APIs and PostgreSQL services.');
+  await page.getByRole('textbox',{name:'Job description'}).fill('Backend developer using Python, PostgreSQL and Docker.');
+  await page.getByRole('button',{name:'Check matching terms'}).click();
+  await page.getByText('2 of 3 detected technical terms appear in the resume',{exact:true}).waitFor();
+  await checkWidth(page);
+  for(let i=0;i<20&&!requests.some(r=>r.body?.includes('guest_check_complete'));i++)await delay(100);
+  assert.ok(requests.every(r=>r.path==='/api/telemetry'&&!/Private fictional sample|PostgreSQL|Backend developer/.test(r.body||'')),'Guest resume text left browser');
+  assert.ok(requests.some(r=>r.body?.includes('guest_check_complete')));
+  console.log('Static first render + mobile no-login local keyword check PASS');
+ }finally{await browser.close();}
+}
+
 async function desktopJourney(){
  const browser=await chromium.launch({headless:true});
  try{
@@ -123,4 +162,5 @@ try{
  await mobileJourney(chromium,'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36 TwitterAndroid',320);
  await mobileJourney(webkit,'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Twitter for iPhone',390);
  await desktopJourney();
+ await guestJourney();
 }finally{server.kill();}

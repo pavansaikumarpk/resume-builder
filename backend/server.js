@@ -18,6 +18,7 @@ const aiRoutes = require('./routes/ai-routes');
 const importRoutes = require('./routes/import-routes');
 const usageRoutes = require('./routes/usage-routes');
 const telemetryRoutes=require('./routes/telemetry-routes');
+const feedbackRoutes=require('./routes/feedback-routes');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -51,6 +52,7 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 20, message: 'Too
 const aiLimiter = rateLimit({ windowMs: 60 * 1000, max: 10, message: 'AI rate limit exceeded. Please wait 60 seconds.' });
 
 app.use('/api/telemetry',telemetryRoutes);
+app.use('/api/feedback',feedbackRoutes);
 app.use('/api/auth', authLimiter, express.json({ limit: '16kb' }));
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb', parameterLimit: 30 }));

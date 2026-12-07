@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { FileText, Plus, Trash2, Loader2, LogOut, FileEdit, Clock, Edit2, Mail } from 'lucide-react';
 import { useAuthStore } from '../store/useAuthStore';
 import api from '../utils/api';
+import FeedbackPanel from '../components/FeedbackPanel';
 
 export default function DashboardPage() {
   const { resumes, fetchResumes, isLoading, listError, deleteResume } = useResumeStore();
@@ -65,9 +66,6 @@ export default function DashboardPage() {
             Welcome back, <span className="text-blue-600">{firstName}</span>
           </div>
           <div className="flex items-center gap-3 sm:gap-5">
-            <a href="https://mail.google.com/mail/?view=cm&fs=1&to=nahg9957@gmail.com&su=Resume%20Builder%20Feedback&body=Hi%2C%0A%0AI%20want%20to%20share%20a%20suggestion%20or%20report%20a%20problem%3A%0A" target="_blank" rel="noreferrer" className="hidden sm:flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-blue-600 transition-colors">
-              <Mail size={16} /> Contact
-            </a>
             <div className="w-9 h-9 rounded-full bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-700 text-sm font-bold">{user?.username?.charAt(0).toUpperCase() || 'U'}</div>
             <button onClick={logout} className="p-2 text-slate-400 hover:text-blue-600 transition-colors" title="Log out"><LogOut size={18} /></button>
           </div>
@@ -88,6 +86,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        <div className="mb-3"><FeedbackPanel source="dashboard" question="How is HaveResume working for you?"/></div>
         {listError&&<div role="alert" className="mb-4 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800 flex flex-wrap gap-3 items-center">{listError}<button type="button" onClick={fetchResumes} className="rounded-md border border-red-200 px-3 py-2 font-semibold">Retry</button></div>}
         {isLoading && resumes.length === 0 ? (
           <div className="flex justify-center py-24 text-blue-400"><Loader2 size={24} className="animate-spin" /></div>

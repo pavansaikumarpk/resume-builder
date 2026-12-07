@@ -23,24 +23,23 @@ const flushResumeSave = async (resumeId, get, set) => {
     await api.put(`/resume/${resumeId}`, payload);
     if (operation.version !== savingVersion) {
       operation.dirty = true;
-    } else if ((get().activeResume?._id || get().activeResume?.id) === resumeId) {
-      set({ isSaving: false, saveError: null });
+    } else {
+      operation.failed=false;
+      if ((get().activeResume?._id || get().activeResume?.id) === resumeId)set({isSaving:false,saveError:null});
     }
   } catch (error) {
     console.error('Autosave failed:', error);
     if (operation.version !== savingVersion) {
       operation.dirty = true;
-    } else if ((get().activeResume?._id || get().activeResume?.id) === resumeId) {
-      set({
-        isSaving: false,
-        saveError: 'Could not save your latest changes. Check your connection and edit again to retry.'
-      });
+    } else {
+      operation.failed=true;
+      if ((get().activeResume?._id || get().activeResume?.id) === resumeId)set({isSaving:false,saveError:'Could not save your latest changes. Check your connection and retry save.'});
     }
   } finally {
     operation.inFlight = false;
     if (operation.dirty) {
       operation.timer = setTimeout(() => flushResumeSave(resumeId, get, set), 0);
-    }
+    }else if(!operation.failed){resumeSaveOperations.delete(resumeId);}
   }
 };
 
@@ -194,9 +193,12 @@ export const useResumeStore = create((set, get) => ({
       const { data } = await api.get(`/resume/${id}`);
       if (requestSequence !== activeResumeRequestSequence) return false;
 
+      const pendingSave=resumeSaveOperations.get(id);
+      const localPayload=pendingSave&&(pendingSave.dirty||pendingSave.inFlight||pendingSave.failed)?pendingSave.payload:null;
+      const effective=localPayload?{...data,...localPayload}:data;
       const normalizedResume = {
-        ...data,
-        resumeData: data.resumeData && typeof data.resumeData === 'object' ? data.resumeData : {}
+        ...effective,
+        resumeData: effective.resumeData && typeof effective.resumeData === 'object' ? effective.resumeData : {}
       };
 
       if (!Array.isArray(normalizedResume.resumeData.sections) || normalizedResume.resumeData.sections.length === 0) {
@@ -217,9 +219,11 @@ export const useResumeStore = create((set, get) => ({
           fontSize: 10,
           lineSpacing: 'tight',
           margins: 'standard',
-          ...(data.documentStyle || {})
+          ...(effective.documentStyle || {})
         },
         isLoading: false,
+        isSaving:!!(pendingSave&&(pendingSave.dirty||pendingSave.inFlight)),
+        saveError:pendingSave?.failed&&!pendingSave.dirty&&!pendingSave.inFlight?'Could not save your latest changes. Retry save.':null,
         loadError: null
       });
       return true;
@@ -367,6 +371,7 @@ export const useResumeStore = create((set, get) => ({
     }
 
     operation.version += 1;
+    operation.failed=false;
     operation.dirty = true;
     operation.payload = { resumeData: activeResume.resumeData, templateName: activeResume.templateName, title: activeResume.title, documentStyle: { ...documentStyle } };
     if (operation.timer) clearTimeout(operation.timer);

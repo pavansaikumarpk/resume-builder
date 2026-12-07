@@ -3,6 +3,7 @@ import { useResumeStore } from '../store/useResumeStore';
 import { Download, Share2, FileText } from 'lucide-react';
 import { TemplateSelector } from './TemplateSelector';
 import {reportEvent} from '../utils/telemetry.js';
+import FeedbackPanel from '../components/FeedbackPanel';
 
 
 const ScaledA4Viewer=({children,zoom=false})=>{
@@ -386,6 +387,7 @@ export const PreviewPanel = ({mobile=false}) => {
         </div>
       </div>
       <div className="flex-1 min-h-0 overflow-auto relative custom-scrollbar">
+        {(exportError||exported&&exportMatches(exported.version))&&<div className="mx-auto max-w-xl px-3 pt-2"><FeedbackPanel source="pdf" initialCategory={exportError?"pdf":null} label={exportError?"Report a PDF problem":"Give PDF feedback"} question="How was your PDF experience?"/></div>}
         <p className="px-3 pt-2 text-center text-[11px] text-zinc-400">Quick layout preview. Prepare PDF to inspect exact fonts, spacing and pagination.</p>
         <ScaledA4Viewer zoom={zoom}>
           <DynamicTemplate data={resumeData} documentStyle={documentStyle || {}} templateName={templateName}/>

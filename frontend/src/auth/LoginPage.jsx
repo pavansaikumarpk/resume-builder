@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { Link, useNavigate } from 'react-router-dom';
 import { GoogleAuthButton } from './GoogleAuthButton';
+import FeedbackPanel from '../components/FeedbackPanel';
 import { AuthLayout } from './AuthLayout';
 import { Mail, Lock, Loader2, ArrowRight } from 'lucide-react';
 
@@ -98,6 +99,7 @@ export const LoginPage = () => {
         </button>
       </form>
 
+      <div className="mt-3"><FeedbackPanel source="login" initialCategory="authentication" label={error?"Report a login problem":"Having trouble? Send feedback"} question="What went wrong with sign-in?"/></div>
       <p className="mt-8 text-center text-sm font-medium text-slate-500">
         Don't have an account?{' '}
         <Link to="/signup" className="font-bold text-indigo-600 hover:text-indigo-800 transition-colors">

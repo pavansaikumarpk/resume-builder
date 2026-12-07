@@ -4,6 +4,7 @@ import {ArrowLeft,ArrowRight,ShieldCheck} from 'lucide-react';
 import {quickMatch} from '../utils/quickMatch.js';
 import {reportEvent} from '../utils/telemetry.js';
 import {QuickMatchResult} from '../components/QuickMatchResult';
+import FeedbackPanel from '../components/FeedbackPanel';
 
 export default function GuestCheck(){
  const [resume,setResume]=useState(''),[jd,setJD]=useState(''),[result,setResult]=useState(null);
@@ -18,7 +19,7 @@ export default function GuestCheck(){
     </div>
     <div className="flex flex-wrap gap-3"><button className="min-h-12 rounded-xl bg-blue-600 px-5 py-3 text-sm font-semibold text-white disabled:opacity-50" disabled={resume.trim().length<20||jd.trim().length<20}>Check matching terms</button><button type="button" onClick={()=>{setResume('');setJD('');setResult(null);}} className="rounded-lg border bg-white px-4 py-3 text-sm">Clear text</button></div>
    </form>
-   {result&&<section aria-live="polite" className="space-y-4 rounded-xl border bg-white p-4 sm:p-6"><QuickMatchResult match={result}/><div className="border-t pt-4"><h2 className="font-semibold">Want tailored, evidence-based wording?</h2><p className="mt-1 text-sm text-slate-600">Create an account to import your resume, review AI-generated improvements, edit the result and export a PDF. Your pasted text is not automatically transferred.</p><Link to="/signup" className="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white">Tailor my resume <ArrowRight size={16}/></Link></div></section>}
+   {result&&<section aria-live="polite" className="space-y-4 rounded-xl border bg-white p-4 sm:p-6"><QuickMatchResult match={result}/><FeedbackPanel source="guest_check" prompt question="Was this resume check useful?"/><div className="border-t pt-4"><h2 className="font-semibold">Want tailored, evidence-based wording?</h2><p className="mt-1 text-sm text-slate-600">Create an account to import your resume, review AI-generated improvements, edit the result and export a PDF. Your pasted text is not automatically transferred.</p><Link to="/signup" className="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white">Tailor my resume <ArrowRight size={16}/></Link></div></section>}
    <p className="text-xs text-slate-500"><a className="underline" href="/privacy.html">Privacy and data use</a></p>
   </main>
  </div>;

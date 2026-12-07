@@ -3,7 +3,7 @@ export function apiEvent(method,url){
  const verb=String(method||'get').toLowerCase();
  const path=String(url||'').split('?')[0];
  if(verb==='post'){
-  const event={'/auth/signup':'signup_http','/auth/login':'login_http','/auth/google':'google_http','/ai/tailor-resume':'tailor_http','/import':'import_http','/resume':'resume_create_http'}[path];
+  const event={'/auth/signup':'signup_http','/auth/login':'login_http','/auth/google':'google_http','/ai/tailor-resume':'tailor_http','/ai/optimize-bullet':'bullet_http','/ai/organize-skills':'skills_http','/import':'import_http','/resume':'resume_create_http'}[path];
   if(event)return event;
  }
  if(verb==='get'&&path==='/resume')return 'resume_list_http';
@@ -23,6 +23,7 @@ export function httpOutcome(status,code){
 export function routeEvent(path){
  if(path==='/')return 'home_view';
  if(path==='/check')return 'guest_check_view';
+ if(path==='/feedback')return 'feedback_view';
  if(path==='/signup')return 'signup_view';
  if(path==='/login')return 'login_view';
  if(path==='/dashboard')return 'dashboard_view';

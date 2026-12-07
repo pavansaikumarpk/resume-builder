@@ -1,6 +1,8 @@
 import React,{useMemo,useState} from 'react';
 import {Sparkles,Loader2,Target,AlertCircle,Check,Undo2,RotateCcw} from 'lucide-react';
 import {useResumeStore} from '../store/useResumeStore';
+import {quickMatch,resumeEvidence} from '../utils/quickMatch.js';
+import {QuickMatchResult} from '../components/QuickMatchResult';
 
 const rank=p=>p.priority==='high'?2:p.priority==='medium'?1:0;
 const label={modify:'Replace',remove:'Remove',add:'Add',keep:'Keep'};
@@ -33,6 +35,9 @@ function PointCard({point,applied,skipped,onApply,onSkip,disabled}){
 
 export const AnalysisPanel=()=>{
  const jd=useResumeStore(s=>s.targetJD),setJD=useResumeStore(s=>s.setTargetJD);
+ const resume=useResumeStore(s=>s.activeResume?.resumeData);
+ const evidence=useMemo(()=>resumeEvidence(resume),[resume]);
+ const match=useMemo(()=>quickMatch(evidence,jd),[evidence,jd]);
  const loading=useResumeStore(s=>s.isTailoring),importing=useResumeStore(s=>s.isImporting);
  const error=useResumeStore(s=>s.reviewError),result=useResumeStore(s=>s.generatedBullets),session=useResumeStore(s=>s.reviewSession);
  const generate=useResumeStore(s=>s.generateRecommendations),reset=useResumeStore(s=>s.clearGeneratedBullets);
@@ -69,14 +74,15 @@ export const AnalysisPanel=()=>{
        <label htmlFor="target-jd" className="flex items-center gap-2 text-xs font-semibold"><Target size={14}/> Target job description</label>
        <textarea id="target-jd" value={jd} onChange={e=>setJD(e.target.value)} disabled={loading} maxLength={30000} rows={11} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-base sm:text-sm leading-relaxed"/>
        <p className="text-right text-[11px] text-zinc-500">{jd.length.toLocaleString()} / 30,000</p>
-       <button type="button" onClick={start} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm flex justify-center gap-2 items-center disabled:opacity-50">{loading?<Loader2 size={16} className="animate-spin"/>:<Sparkles size={16}/>} {loading?'Reviewing every point…':'Tailor for this job'}</button>
-       <div role="status" className={box+' text-xs text-zinc-600 leading-relaxed'}>{loading?'Checking relevance, facts and duplicate recommendations. No changes will be made until you choose them.':'Get one or two strong alternatives only where useful. Keep good points automatically, replace weaker ones, or choose to remove redundant content. Your resume stays editable throughout.'}</div>
+       {jd.trim().length>=20&&match.total>0&&<details className={box}><summary className="cursor-pointer text-xs font-semibold text-slate-700">Instant technical match · {match.mentioned.length}/{match.total} terms found</summary><div className="mt-2"><QuickMatchResult match={match}/></div></details>}
+       <button type="button" onClick={start} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm flex justify-center gap-2 items-center disabled:opacity-50">{loading?<Loader2 size={16} className="animate-spin"/>:<Sparkles size={16}/>} {loading?'Reviewing and verifying…':'Tailor for this job'}</button>
+       <div role="status" className={box+' text-xs text-zinc-600 leading-relaxed'}>{loading?'The AI is reviewing wording against your actual evidence and checking the proposed improvements. You can still view your resume. No changes will be made until you choose them.':'Get one or two strong alternatives only where useful. Keep good points automatically, replace weaker ones, or choose to remove redundant content. Your resume stays editable throughout.'}</div>
      </>}
      {result&&<>
        <div className={box}>
         <div className="flex justify-between items-center"><h3 className="text-sm font-bold">Review complete</h3><button type="button" disabled={!applied.size||importing||loading} onClick={()=>{const r=undo();setLocalError(r.ok?'':r.message);}} className="flex gap-1 items-center text-xs text-zinc-600 disabled:opacity-40"><Undo2 size={14}/> Undo last</button></div>
         <div className="grid grid-cols-3 gap-1 text-center">{[[result.reviewedPointCount,'Reviewed'],[pending,'Pending'],[applied.size,'Applied']].map(([v,l])=><div key={l} className="bg-zinc-50 rounded-md py-2"><div className="text-lg font-bold">{v}</div><div className="text-[10px] text-zinc-500">{l}</div></div>)}</div>
-        <p className="text-[11px] text-zinc-600">{kept} original points retained. Only useful changes appear under Pending. Apply an option to update the editor and PDF preview.</p>
+        <p className="text-[11px] text-zinc-600">{kept} original points retained. Only verified suggested changes appear under Pending. Apply an option to update the editor and PDF preview.</p>
         <details><summary className="text-xs text-zinc-600 cursor-pointer">View target JD</summary><p className="text-xs text-zinc-600 mt-2 whitespace-pre-wrap max-h-48 overflow-y-auto">{jd}</p></details>
        </div>
        <nav aria-label="Recommendation filters" className="sticky top-0 z-10 rounded-lg border bg-white p-1 flex flex-wrap gap-1">

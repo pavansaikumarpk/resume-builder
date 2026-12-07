@@ -342,6 +342,11 @@ export const useResumeStore = create((set, get) => ({
     get().triggerSave();
   },
 
+  flushPendingSave: () => {
+    const resumeId=get().activeResume?._id||get().activeResume?.id;
+    const operation=resumeSaveOperations.get(resumeId);
+    if(operation?.dirty&&!operation.inFlight){if(operation.timer)clearTimeout(operation.timer);void flushResumeSave(resumeId,get,set);}
+  },
   retrySave: () => {
     if(!get().activeResume||get().isSaving)return;
     set({isSaving:true,saveError:null});get().triggerSave();

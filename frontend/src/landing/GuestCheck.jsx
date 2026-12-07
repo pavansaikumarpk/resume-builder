@@ -2,6 +2,7 @@ import React,{useState} from 'react';
 import {Link} from 'react-router-dom';
 import {ArrowLeft,ArrowRight,ShieldCheck} from 'lucide-react';
 import {quickMatch} from '../utils/quickMatch.js';
+import {reportEvent} from '../utils/telemetry.js';
 import {QuickMatchResult} from '../components/QuickMatchResult';
 
 export default function GuestCheck(){
@@ -10,7 +11,7 @@ export default function GuestCheck(){
   <header className="border-b bg-white"><nav className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between"><Link to="/" className="flex items-center gap-2 font-semibold"><img src="/haveresume-mark.svg" width="32" height="32" alt=""/>haveResume</Link><Link to="/" className="flex items-center gap-1 text-sm text-slate-600"><ArrowLeft size={15}/> Home</Link></nav></header>
   <main className="max-w-4xl mx-auto px-4 py-8 space-y-5">
    <div><h1 className="text-3xl font-bold tracking-tight">Check your resume for a job</h1><p className="mt-2 text-sm leading-6 text-slate-600">Paste your own resume and job description to see which commonly used technical terms appear in both. No account required.</p><p className="mt-3 flex items-start gap-2 text-xs text-emerald-800"><ShieldCheck size={16} className="shrink-0"/> This check runs in your browser. The text is not sent to a server or saved by this page.</p></div>
-   <form onSubmit={e=>{e.preventDefault();setResult(quickMatch(resume,jd));}} className="space-y-4">
+   <form onSubmit={e=>{e.preventDefault();setResult(quickMatch(resume,jd));reportEvent('guest_check_complete');}} className="space-y-4">
     <div className="grid md:grid-cols-2 gap-3">
      <label className="block text-sm font-semibold">Your resume<textarea required minLength={20} maxLength={100000} value={resume} onChange={e=>{setResume(e.target.value);setResult(null);}} rows={11} placeholder="Paste resume text…" className="mt-2 block w-full rounded-xl border border-slate-200 bg-white p-3 text-base font-normal leading-6"/></label>
      <label className="block text-sm font-semibold">Job description<textarea required minLength={20} maxLength={30000} value={jd} onChange={e=>{setJD(e.target.value);setResult(null);}} rows={11} placeholder="Paste the job description…" className="mt-2 block w-full rounded-xl border border-slate-200 bg-white p-3 text-base font-normal leading-6"/></label>

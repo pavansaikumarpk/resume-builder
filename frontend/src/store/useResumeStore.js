@@ -129,9 +129,12 @@ export const useResumeStore = create((set, get) => ({
       customSections.forEach((section) => {
         const key = 'custom_' + uuidv4().slice(0, 8);
         const isList = section.items.length > 0;
+        const text=typeof section.text==='string'?section.text.trim():'';
+        const itemText=section.items.join('\n').trim();
+        const bullets=text&&!section.items.some(x=>x.trim()===text)&&text!==itemText?[text,...section.items]:section.items;
         dynamicSections.push({ key, title: section.title, isCustom: true, type: isList ? 'list' : 'text' });
         customDataPayload[key] = isList
-          ? [{ title: '', date: '', bulletPoints: section.items, id: uuidv4() }]
+          ? [{ title: '', date: '', bulletPoints: bullets, id: uuidv4() }]
           : (section.text || '');
       });
       const normalizedSkills = (Array.isArray(imported.skills) ? imported.skills : []).map((category) => ({

@@ -22,6 +22,7 @@ export function httpOutcome(status,code){
 }
 export function routeEvent(path){
  if(path==='/')return 'home_view';
+ if(path==='/check')return 'guest_check_view';
  if(path==='/signup')return 'signup_view';
  if(path==='/login')return 'login_view';
  if(path==='/dashboard')return 'dashboard_view';

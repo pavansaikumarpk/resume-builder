@@ -6,7 +6,7 @@ const TERMS=[
 const escape=s=>s.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&');
 const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
 function contains(text,alias){
- return new RegExp('(^|[^a-z0-9_+#])'+escape(alias)+'(?=$|[^a-z0-9_+#])','i').test(text);
+ return new RegExp('(^|[^a-z0-9_.+#])'+escape(alias)+'(?=$|[^a-z0-9_+#])','i').test(text);
 }
 export function quickMatch(resume,jd){
  const source=normalize(resume).slice(0,100000),target=normalize(jd).slice(0,30000);

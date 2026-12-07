@@ -141,9 +141,9 @@ export const TemplateSelector = ({ isOpen, onClose }) => {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 20 }}
             transition={{ type: "spring", bounce: 0, duration: 0.4 }}
-            className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            className="relative w-full max-w-4xl bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[90dvh]"
           >
-            <header className="px-8 py-6 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
+            <header className="px-4 sm:px-8 py-4 sm:py-6 border-b border-slate-100 flex items-center justify-between bg-white sticky top-0 z-10">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl">
                   <LayoutTemplate size={20} strokeWidth={2.5} />
@@ -158,13 +158,13 @@ export const TemplateSelector = ({ isOpen, onClose }) => {
               </button>
             </header>
             
-            <div className="p-8 overflow-y-auto custom-scrollbar bg-[#fafafa]">
+            <div className="p-4 sm:p-8 overflow-y-auto custom-scrollbar bg-[#fafafa]">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 {TEMPLATES.map((tpl) => {
                   const isActive = activeTemplate === tpl.id;
                   return (
-                    <div 
-                      key={tpl.id} 
+                    <button type="button" aria-pressed={isActive}
+                      key={tpl.id}
                       onClick={() => handleSelect(tpl.id)}
                       className={`group relative cursor-pointer rounded-2xl transition-all duration-300 ${
                         isActive ? 'ring-4 ring-sky-500 ring-offset-4 shadow-xl scale-[1.02]' : 'hover:shadow-xl hover:-translate-y-1'
@@ -172,7 +172,7 @@ export const TemplateSelector = ({ isOpen, onClose }) => {
                     >
                       <div className="aspect-[1/1.4] w-full rounded-2xl overflow-hidden border border-slate-200 bg-white relative">
                         <img 
-                          src={tpl.preview} 
+                          src={tpl.preview} loading="lazy" decoding="async"
                           alt={tpl.name} 
                           className={`w-full h-full object-cover transition-all duration-500 ${isActive ? 'opacity-100' : 'opacity-80 group-hover:opacity-100 scale-105 group-hover:scale-100'}`} 
                         />
@@ -187,7 +187,7 @@ export const TemplateSelector = ({ isOpen, onClose }) => {
                           {tpl.name}
                         </span>
                       </div>
-                    </div>
+                    </button>
                   );
                 })}
               </div>

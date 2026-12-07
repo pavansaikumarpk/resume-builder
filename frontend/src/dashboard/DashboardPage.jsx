@@ -6,7 +6,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import api from '../utils/api';
 
 export default function DashboardPage() {
-  const { resumes, fetchResumes, isLoading, fetchActiveResume, deleteResume } = useResumeStore();
+  const { resumes, fetchResumes, isLoading, deleteResume } = useResumeStore();
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const [openingId, setOpeningId] = useState(null);
@@ -20,7 +20,6 @@ export default function DashboardPage() {
     try {
       setIsCreating(true);
       const { data } = await api.post('/resume', { title: 'Untitled Resume', resumeData: {} });
-      await fetchActiveResume(data._id);
       navigate(`/workspace/${data._id}`);
     } catch (err) {
       console.error(err);
@@ -31,9 +30,7 @@ export default function DashboardPage() {
 
   const handleOpenResume = async (id) => {
     setOpeningId(id);
-    const success = await fetchActiveResume(id);
-    if (success) navigate(`/workspace/${id}`);
-    else { alert('Could not open this resume.'); setOpeningId(null); }
+    navigate(`/workspace/${id}`);
   };
 
   const startRenaming = (e, id, currentTitle) => {
@@ -59,7 +56,7 @@ export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-[#f5f9ff] text-slate-900 font-sans">
       <header className="h-[70px] bg-white border-b border-blue-100 sticky top-0 z-20">
-        <nav className="max-w-6xl mx-auto h-full px-5 flex items-center justify-between">
+        <nav className="max-w-6xl mx-auto h-full px-3 sm:px-5 flex items-center justify-between gap-2">
           <button onClick={() => navigate('/')} className="flex items-center gap-2 font-bold tracking-tight text-[20px] text-slate-950">
             <span className="w-8 h-8 rounded-[9px] bg-blue-600 text-white flex items-center justify-center"><FileText size={16} /></span>
             haveResume<span className="text-blue-600">.</span>
@@ -94,7 +91,7 @@ export default function DashboardPage() {
         {isLoading && resumes.length === 0 ? (
           <div className="flex justify-center py-24 text-blue-400"><Loader2 size={24} className="animate-spin" /></div>
         ) : resumes.length === 0 ? (
-          <div className="bg-white border border-blue-100 rounded-2xl p-12 text-center shadow-[0_12px_35px_rgba(37,99,235,0.06)]">
+          <div className="bg-white border border-blue-100 rounded-2xl p-6 sm:p-12 text-center shadow-[0_12px_35px_rgba(37,99,235,0.06)]">
             <div className="w-12 h-12 mx-auto rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4"><FileText size={22} /></div>
             <h2 className="font-semibold text-slate-800">No resumes yet</h2>
             <p className="text-sm text-slate-500 mt-1 mb-5">Create your first resume to get started.</p>

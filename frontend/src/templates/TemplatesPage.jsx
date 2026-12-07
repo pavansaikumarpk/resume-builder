@@ -50,7 +50,7 @@ export default function TemplatesPage() {
       <div className={styles.grid}>
         {templates.map(tpl => (
           <div key={tpl.id} className={styles.card}>
-            <img src={tpl.preview} alt={tpl.name} />
+            <img src={tpl.preview} alt={tpl.name} loading="lazy" decoding="async" />
             <h3>{tpl.name}</h3>
             <button onClick={() => handleCreate(tpl)} disabled={loading !== null}>
               {loading === tpl.id ? 'Starting Engine...' : 'Select Template'}

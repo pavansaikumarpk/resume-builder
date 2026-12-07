@@ -85,3 +85,20 @@
 .addBlockBtn {
   @apply w-full py-4 border-2 border-dashed border-zinc-200 text-zinc-500 text-sm font-semibold rounded-2xl hover:border-zinc-300 hover:bg-white hover:text-zinc-700 transition-all flex justify-center items-center gap-2;
 }
+@media (max-width: 1023px) {
+ .container { @apply p-3; }
+ .wrapper { @apply space-y-3 pb-16; }
+ .header { @apply p-3 mb-4 gap-3; }
+ .actions { @apply flex-wrap gap-2; }
+ .btnPrimary,.btnSecondary { @apply min-h-[44px] px-3; }
+ .sectionHeader { @apply p-3; }
+ .sectionHeaderLeft { @apply min-w-0 gap-2; }
+ .sectionBodyExpanded,.dataBlock { @apply p-3; }
+ .dataBlock { @apply pt-12; }
+ .grid2 { @apply grid-cols-1 gap-3 mb-3; }
+ .colSpan2 { grid-column: 1/-1; }
+ .inputField,.textareaField,.sectionTitleInput { font-size:16px; }
+ .dragHandle { touch-action:none; min-width:36px; min-height:36px; }
+ .iconBtn { @apply p-2; }
+ .deleteBlockBtn { @apply top-2 right-2; }
+}

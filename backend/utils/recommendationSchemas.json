@@ -13,7 +13,6 @@
             "action": {
               "type": "string",
               "enum": [
-                "keep",
                 "modify",
                 "remove",
                 "add"
@@ -41,9 +40,16 @@
           ],
           "additionalProperties": false
         }
+      },
+      "keptIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
       }
     },
     "required": [
+      "keptIds",
       "decisions"
     ],
     "additionalProperties": false

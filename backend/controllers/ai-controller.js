@@ -1,6 +1,10 @@
 const axios = require('axios');
 const {createCompatibilityDraft}=require('../utils/draftCompat');
 const {createRecommendations}=require('../utils/recommendations');
+const {reviewCache}=require('../utils/reviewCache');
+const {validateResumeObject}=require('../utils/resumeSafety');
+const {Agent}=require('node:https');
+const groqAgent=new Agent({keepAlive:true,maxSockets:12,maxFreeSockets:4,timeout:30000});
 
 // ============================================================================
 // GROQ-ONLY MODEL CONFIGURATION
@@ -65,6 +69,9 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
             "Content-Type": "application/json"
           },
           timeout: 25000,
+          httpsAgent: groqAgent,
+          maxRedirects: 0,
+          maxContentLength: 512*1024,
           ...(options.signal ? {signal:options.signal} : {})
         });
 
@@ -522,11 +529,14 @@ const magicTailor = async (req, res) => {
   }
   try {
     if(req.body.mode==='recommendations'||req.body.mode==='draft'){
-      const signal=AbortSignal.timeout(70000);
+      if(!validateResumeObject(resumeData)||JSON.stringify(resumeData).length>180000)throw Object.assign(Error('Invalid resume data'),{status:400});
       const review=req.body.mode==='recommendations'?createRecommendations:createCompatibilityDraft;
-      const result=await review(resumeData,jobDescription,async(system,payload,maxTokens,providerOptions={})=>{
-        const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,...providerOptions},0);
-        return extractCleanJSON(raw);
+      const result=await reviewCache.run(req.user?._id,req.body.mode,resumeData,jobDescription.trim(),async()=>{
+        const signal=AbortSignal.timeout(70000);
+        return review(resumeData,jobDescription.trim(),async(system,payload,maxTokens,providerOptions={})=>{
+          const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,...providerOptions},0);
+          return extractCleanJSON(raw);
+        });
       });
       return res.status(200).json(result);
     }
@@ -616,8 +626,8 @@ const magicTailor = async (req, res) => {
     });
     if(req.body?.mode==='recommendations'){
       const upstream=error.response?.status;
-      const status=error.status===400?400:upstream===429?429:['ECONNABORTED','ETIMEDOUT','ERR_CANCELED'].includes(error.code)?504:502;
-      const message=status===400?'Check your resume and job description.':status===429?'AI provider rate limit reached. Try again in a minute.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase?'The AI returned an incomplete review. Please retry.':'The AI provider could not complete the review. Please retry.';
+      const status=error.status===400?400:error.status===503?503:upstream===429?429:['ECONNABORTED','ETIMEDOUT','ERR_CANCELED'].includes(error.code)?504:502;
+      const message=status===400?'Check your resume and job description.':status===429?'AI provider rate limit reached. Try again in a minute.':status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase?'The AI returned an incomplete review. Please retry.':'The AI provider could not complete the review. Please retry.';
       const retryAfter=Number(error.response?.headers?.['retry-after']);
       if(status===429&&Number.isFinite(retryAfter)&&retryAfter>0)res.set('Retry-After',String(Math.min(3600,Math.ceil(retryAfter))));
       return res.status(status).json({success:false,error:message+' Your resume is unchanged.'});

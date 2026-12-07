@@ -63,7 +63,7 @@ export const SignupPage = () => {
           <div className="mb-5"><GoogleAuthButton mode="signup" onSuccess={handleGoogleSuccess} onError={setError} disabled={isLoading}/></div>
           <div className="flex items-center gap-3 mb-6"><div className="h-px bg-slate-200 flex-1" /><span className="text-xs text-slate-400">or continue with email</span><div className="h-px bg-slate-200 flex-1" /></div>
           <form onSubmit={handleSubmit} aria-busy={isLoading}><AuthInput label="Full name" icon={User} type="text" value={username} onChange={(e) => setUsername(e.target.value)} minLength={2} /><AuthInput label="Email address" icon={Mail} type="email" value={email} onChange={(e) => setEmail(e.target.value)} /><AuthInput label="Password" icon={Lock} type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} /><p className="-mt-2 mb-5 text-xs text-slate-400">Use at least 6 characters.</p><button type="submit" disabled={isLoading} className="w-full h-12 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-sm transition-all shadow-sm hover:shadow-md flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">{isLoading ? <Loader2 size={17} className="animate-spin" /> : 'Create account'}</button></form>
-          <p className="mt-5 text-center text-xs leading-5 text-slate-400">By creating an account, you agree to our Terms of Service and Privacy Policy.</p>
+          <p className="mt-5 text-center text-xs leading-5 text-slate-400">Your resume is private by default. Anonymous reliability measurements help improve the app without including your resume or job description.</p>
         </div>
       </main>
     </div>

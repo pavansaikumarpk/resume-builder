@@ -6,7 +6,7 @@ import { useAuthStore } from '../store/useAuthStore';
 import api from '../utils/api';
 
 export default function DashboardPage() {
-  const { resumes, fetchResumes, isLoading, deleteResume } = useResumeStore();
+  const { resumes, fetchResumes, isLoading, listError, deleteResume } = useResumeStore();
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const [openingId, setOpeningId] = useState(null);
@@ -88,9 +88,10 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {listError&&<div role="alert" className="mb-4 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800 flex flex-wrap gap-3 items-center">{listError}<button type="button" onClick={fetchResumes} className="rounded-md border border-red-200 px-3 py-2 font-semibold">Retry</button></div>}
         {isLoading && resumes.length === 0 ? (
           <div className="flex justify-center py-24 text-blue-400"><Loader2 size={24} className="animate-spin" /></div>
-        ) : resumes.length === 0 ? (
+        ) : resumes.length === 0 && listError ? null : resumes.length === 0 ? (
           <div className="bg-white border border-blue-100 rounded-2xl p-6 sm:p-12 text-center shadow-[0_12px_35px_rgba(37,99,235,0.06)]">
             <div className="w-12 h-12 mx-auto rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4"><FileText size={22} /></div>
             <h2 className="font-semibold text-slate-800">No resumes yet</h2>

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import api from '../utils/api';
 import { applyReviewSelection, undoReviewSelection } from '../utils/reviewSession.js';
 import { validateRecommendations } from '../utils/recommendationResult.js';
+import {reportEvent} from '../utils/telemetry.js';
 import { v4 as uuidv4 } from 'uuid';
 
 const resumeSaveOperations = new Map();
@@ -46,6 +47,7 @@ const flushResumeSave = async (resumeId, get, set) => {
 
 export const useResumeStore = create((set, get) => ({
   resumes: [],
+  listError: null,
   activeResume: null,
   publicResume: null,
   isLoading: false,
@@ -169,11 +171,11 @@ export const useResumeStore = create((set, get) => ({
   },
 
   fetchResumes: async () => {
-    set({ isLoading: true });
+    set({ isLoading: true,listError:null });
     try {
       const { data } = await api.get('/resume');
       set({ resumes: data, isLoading: false });
-    } catch (err) { set({ isLoading: false }); }
+    } catch (err) { set({isLoading:false,listError:'Could not load your resumes. Check your connection and retry.'}); }
   },
 
   fetchActiveResume: async (id) => {
@@ -391,7 +393,8 @@ export const useResumeStore = create((set, get) => ({
     try{
       const {data}=await api.post('/ai/tailor-resume',{resumeData:snapshot,jobDescription:jd,mode:'recommendations'},{timeout:85000});
       if(sequence!==activeResumeRequestSequence||get().activeResume?._id!==sourceId||get().activeResume?.resumeData!==sourceData)throw Error('Your resume changed during analysis. Review the latest version again.');
-      const result=validateRecommendations(snapshot,data);
+      let result;
+      try{result=validateRecommendations(snapshot,data);}catch(error){reportEvent('tailor_validation_error','client_error');throw error;}
       set({generatedBullets:result,reviewSession:{resumeId:sourceId,base:snapshot,version:2,history:[],dismissed:[]}});
       return true;
     }catch(err){

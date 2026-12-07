@@ -9,6 +9,7 @@ const PublicPortfolioPage = lazy(() => import('./portfolio/PublicPortfolioPage')
 const TemplatesPage = lazy(() => import('./templates/TemplatesPage'));
 import AIUsageBadge from './components/AIUsageBadge';
 import {getToken} from './utils/sessionStorage.js';
+import {ExperienceTelemetry} from './components/ExperienceTelemetry';
 
 function ProtectedRoute({ children }) {
   const token = getToken();
@@ -19,6 +20,7 @@ function ProtectedRoute({ children }) {
 export default function App() {
   return (
     <BrowserRouter>
+      <ExperienceTelemetry/>
       <Suspense fallback={<main role="status" className="min-h-screen grid place-items-center bg-slate-50 text-slate-600">Loading workspace…</main>}>
       <Routes>
         <Route path="/" element={<LandingPage />} />

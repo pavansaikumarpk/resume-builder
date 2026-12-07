@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useResumeStore } from '../store/useResumeStore';
 import { Download, Share2, FileText } from 'lucide-react';
 import { TemplateSelector } from './TemplateSelector';
+import {reportEvent} from '../utils/telemetry.js';
 
 
 const ScaledA4Viewer=({children,zoom=false})=>{
@@ -24,7 +25,7 @@ const ScaledA4Viewer=({children,zoom=false})=>{
  const scale=zoom?1:Math.min(1.1,Math.max(0.2,((width||320)-24)/794));
  const scaledWidth=794*scale;
  return <div ref={containerRef} className="w-full py-4">
-  <div className="relative mx-auto" style={{width:scaledWidth,height:height*scale,marginLeft:scaledWidth>width?12:undefined}}>
+  <div className="relative mx-auto overflow-hidden" style={{width:scaledWidth,height:height*scale,marginLeft:scaledWidth>width?12:undefined}}>
    <div ref={pageRef} className="absolute left-0 top-0 bg-white shadow-lg rounded-sm" style={{width:794,minHeight:1123,transform:'scale('+scale+')',transformOrigin:'top left',paddingBottom:50,boxSizing:'border-box'}}>
     {children}
    </div>
@@ -272,6 +273,7 @@ export const PreviewPanel = ({mobile=false}) => {
   const handleDownload=async()=>{
     if(exportPending.current)return;
     exportPending.current=true;
+    const started=performance.now();
     setIsExporting(true);setExportError('');setExported(null);
     try{
       const [{pdf},{ResumePDF}]=await Promise.all([import('@react-pdf/renderer'),import('../components/pdf/ResumePDF')]);
@@ -280,6 +282,7 @@ export const PreviewPanel = ({mobile=false}) => {
       const url=URL.createObjectURL(blob),filename='Resume.pdf';
       if(!mounted.current){URL.revokeObjectURL(url);return;}
       setExported({url,filename});
+      reportEvent('pdf_generate','ok',performance.now()-started);
       // The explicit link below lets mobile browsers save/open a PDF after
       // the asynchronous generation, rather than relying on synthetic clicks.
       if(!mobile){
@@ -287,6 +290,7 @@ export const PreviewPanel = ({mobile=false}) => {
        document.body.appendChild(link);link.click();link.remove();
       }
     }catch{
+      reportEvent('pdf_generate','client_error',performance.now()-started);
       if(mounted.current)setExportError('PDF could not be generated. Please retry, or open this resume in Chrome or Safari.');
     }finally{exportPending.current=false;if(mounted.current)setIsExporting(false);}
   };
@@ -335,7 +339,7 @@ export const PreviewPanel = ({mobile=false}) => {
             {exportError&&<p role="alert" className="text-xs text-red-200 p-1">{exportError}</p>}
             {exported&&<div className="flex flex-wrap gap-2 items-center rounded-lg bg-zinc-900 p-2 text-xs text-zinc-200">
               <span>PDF ready.</span>
-              <a className="rounded-md bg-indigo-600 px-3 py-2 font-semibold text-white" href={exported.url} download={exported.filename}>Save PDF</a>
+              <a className="rounded-md bg-indigo-600 px-3 py-2 font-semibold text-white" href={exported.url} download={exported.filename} onClick={()=>reportEvent('pdf_download_click')}>Save PDF</a>
               <a className="underline px-2 py-2" href={exported.url} target="_blank" rel="noopener noreferrer">Open PDF</a>
               <span className="text-zinc-400">Prepare again after editing.</span>
             </div>}

@@ -2,6 +2,7 @@ import {create} from 'zustand';
 import api from '../utils/api';
 import {authFailureMessage} from '../utils/browserContext.js';
 import {readStoredUser,saveAuth,clearAuth} from '../utils/sessionStorage.js';
+import {reportEvent} from '../utils/telemetry.js';
 
 export const useAuthStore=create((set,get)=>{
  const authenticate=async(action,payload)=>{
@@ -13,6 +14,7 @@ export const useAuthStore=create((set,get)=>{
    set({user:data});
    return {success:true};
   }catch(error){
+   if(error?.code==='SESSION_STORAGE')reportEvent('session_storage_error','client_error');
    return {success:false,message:authFailureMessage(error,action)};
   }finally{set({isLoading:false});}
  };

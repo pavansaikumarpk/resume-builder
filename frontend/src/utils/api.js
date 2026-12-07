@@ -1,13 +1,9 @@
 import axios from 'axios';
 
-// Use the Hostinger environment variable when it is configured.
-// If it is missing, use the production Hostinger backend as a safe fallback.
-const FALLBACK_API_URL = 'https://haveresume-com-878344.hostingersite.com';
-const configuredApiUrl = import.meta.env.VITE_API_URL || FALLBACK_API_URL;
-const normalizedApiUrl = configuredApiUrl.replace(/\/+$/, '');
-const API_BASE_URL = normalizedApiUrl.endsWith('/api')
-  ? normalizedApiUrl
-  : `${normalizedApiUrl}/api`;
+import {API_BASE_URL} from './apiConfig.js';
+import {getToken,clearAuth} from './sessionStorage.js';
+import {apiEvent,httpOutcome} from './telemetryRules.js';
+import {reportEvent} from './telemetry.js';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -15,7 +11,9 @@ const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
+  const token = getToken();
+  const event=apiEvent(config.method,config.url);
+  if(event)config.experienceMetric={event,started:performance.now()};
   if (token && token !== 'undefined' && token !== 'null') {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -36,11 +34,16 @@ api.interceptors.request.use((config) => {
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const metric=response.config?.experienceMetric;
+    if(metric)reportEvent(metric.event,httpOutcome(response.status),performance.now()-metric.started);
+    return response;
+  },
   (error) => {
+    const metric=error.config?.experienceMetric;
+    if(metric)reportEvent(metric.event,httpOutcome(error.response?.status,error.code),performance.now()-metric.started);
     if (error.response?.status === 401) {
-      localStorage.removeItem('userInfo');
-      localStorage.removeItem('token');
+      clearAuth();
       const currentPath = window.location.pathname;
       if (currentPath !== '/login' && currentPath !== '/signup' && currentPath !== '/') {
         window.location.href = '/login';

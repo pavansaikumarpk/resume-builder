@@ -50,9 +50,13 @@ async function mobileJourney(engine,ua,width){
   await page.getByPlaceholder('Enter your email address').fill('sample@example.invalid');
   await page.getByPlaceholder('Enter your password').fill('sample-password');
   const createAccount=page.getByRole('button',{name:'Create account',exact:true});
-  await createAccount.click();
+  // Dismiss the soft keyboard as a phone user would before tapping submit.
+  await page.getByPlaceholder('Enter your password').press('Tab');
+  await createAccount.scrollIntoViewIfNeeded();
+  await createAccount.tap();
   await page.getByRole('alert').filter({hasText:'Too many sign-in attempts'}).waitFor();
-  await createAccount.click();
+  await createAccount.scrollIntoViewIfNeeded();
+  await createAccount.tap();
   await page.waitForURL('**/dashboard');
   await page.getByText('No resumes yet',{exact:true}).waitFor();
   await checkWidth(page);
@@ -62,7 +66,8 @@ async function mobileJourney(engine,ua,width){
   await checkWidth(page);
   await page.getByRole('button',{name:'AI Tailor',exact:true}).click();
   await page.getByLabel('Target job description').fill('Backend developer internship requiring experience developing REST APIs and Java applications.');
-  await page.getByRole('button',{name:'Tailor for this job',exact:true}).click();
+  await page.getByLabel('Target job description').press('Tab');
+  await page.getByRole('button',{name:'Tailor for this job',exact:true}).tap();
   await page.getByRole('button',{name:'Replace with option 1',exact:true}).waitFor();
   await page.getByRole('radio').nth(1).check();
   await page.getByRole('button',{name:'Replace with option 2',exact:true}).click();

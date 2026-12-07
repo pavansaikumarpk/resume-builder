@@ -8,9 +8,10 @@ const WorkspacePage = lazy(() => import('./editor/WorkspacePage'));
 const PublicPortfolioPage = lazy(() => import('./portfolio/PublicPortfolioPage'));
 const TemplatesPage = lazy(() => import('./templates/TemplatesPage'));
 import AIUsageBadge from './components/AIUsageBadge';
+import {getToken} from './utils/sessionStorage.js';
 
 function ProtectedRoute({ children }) {
-  const token = localStorage.getItem('token');
+  const token = getToken();
   const hasValidToken = Boolean(token && token !== 'undefined' && token !== 'null');
   return hasValidToken ? children : <Navigate to="/login" replace />;
 }

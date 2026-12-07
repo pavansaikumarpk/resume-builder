@@ -13,7 +13,7 @@ export const LandingPage = () => {
         <nav className="max-w-6xl mx-auto h-[70px] px-5 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3 font-bold tracking-tight text-[20px] text-slate-950">
             <img
-              src="/haveResume_logo.png"
+              src="/haveresume-mark.svg"
               alt="haveResume"
               className="w-10 h-10 object-contain"
             />

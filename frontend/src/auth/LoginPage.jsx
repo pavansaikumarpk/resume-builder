@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useAuthStore } from '../store/useAuthStore';
 import { Link, useNavigate } from 'react-router-dom';
-import { GoogleLogin } from '@react-oauth/google';
+import { GoogleAuthButton } from './GoogleAuthButton';
 import { AuthLayout } from './AuthLayout';
 import { Mail, Lock, Loader2, ArrowRight } from 'lucide-react';
 
@@ -13,10 +13,11 @@ const AuthInput = ({ label, icon: Icon, type, value, onChange }) => (
       id={'login-' + type}
       name={type}
       autoComplete={type === 'password' ? 'current-password' : 'email'}
+      autoCapitalize={type==='email'?'none':undefined}
       value={value}
       onChange={onChange}
       required
-      className="w-full bg-white border border-slate-200 rounded-xl pt-6 pb-2 pl-11 pr-4 text-sm font-medium text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all peer shadow-sm"
+      className="w-full bg-white border border-slate-200 rounded-xl pt-6 pb-2 pl-11 pr-4 text-base sm:text-sm font-medium text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all peer shadow-sm"
       placeholder=" "
     />
     <label htmlFor={'login-' + type} className="absolute left-11 text-slate-400 text-[10px] font-bold uppercase tracking-wider transition-all duration-200 ease-in-out pointer-events-none peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-placeholder-shown:normal-case peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-focus:top-3 peer-focus:-translate-y-0 peer-focus:text-[10px] peer-focus:font-bold peer-focus:uppercase peer-focus:text-indigo-600 top-3 -translate-y-0">
@@ -74,17 +75,12 @@ export const LoginPage = () => {
       {error && <div role="alert" className="mb-6 p-3 bg-red-50 text-red-600 text-sm font-bold rounded-lg border border-red-100">{error}</div>}
 
       <div className="w-full mb-6 flex justify-center">
-        <GoogleLogin
-          onSuccess={handleGoogleSuccess}
-          onError={() => setError('Google Sign-In failed. Please try again.')}
-          useOneTap={false}
-          width="300"
-        />
+        <GoogleAuthButton mode="login" onSuccess={handleGoogleSuccess} onError={setError} disabled={isLoading}/>
       </div>
 
       <div className="flex items-center gap-4 mb-6">
         <div className="h-px bg-slate-200 flex-1"></div>
-        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Or login with email</span>
+        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Or sign in with email</span>
         <div className="h-px bg-slate-200 flex-1"></div>
       </div>
 

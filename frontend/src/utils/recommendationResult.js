@@ -4,6 +4,7 @@ const addr=p=>JSON.stringify(p.kind==='text'?['text',p.sectionKey]:p.kind==='ski
 export function validateRecommendations(base,result){
  if(!result?.success||result.reviewVersion!==3||!Array.isArray(result.items))throw Error('The recommendation engine returned an incomplete review.');
  const {expected,groups}=sourceInventory(base),ids=new Set();
+ const populated=new Set([...expected.keys()].map(k=>JSON.parse(k)).filter(a=>a[0]==='bullet').map(a=>JSON.stringify([a[1],a[2]])));
  let count=0,changes=0;
  for(const p of result.items){
   if(!p||typeof p.id!=='string'||ids.has(p.id)||!['text','bullet','skill','bulletAdd','skillAdd'].includes(p.kind)||!['keep','modify','add','remove'].includes(p.action)||!Array.isArray(p.options)||p.options.length>2)throw Error('Invalid recommendation.');
@@ -26,9 +27,7 @@ export function validateRecommendations(base,result){
    if(p.action==='modify'&&!clean(p.original))throw Error('Invalid replacement.');
    const conditional=p.options.filter(v=>v?.requiresConfirmation===true);
    if(newConditional){
-    const quality=p.basis==='quality'&&p.kind==='bulletAdd'&&!clean(p.jdQuote)&&p.options.every(v=>/\[actual [^\]]+\]/i.test(clean(v.text)))&&![...expected.keys()].some(k=>{const a=JSON.parse(k);return a[0]==='bullet'&&a[1]===p.sectionKey&&a[2]===p.itemIndex;});
-    // Source inventory is mutated as decisions are consumed; verify the original inventory instead.
-    const emptyTarget=quality&&![...sourceInventory(base).expected.keys()].some(k=>{const a=JSON.parse(k);return a[0]==='bullet'&&a[1]===p.sectionKey&&a[2]===p.itemIndex;});
+    const emptyTarget=p.basis==='quality'&&p.kind==='bulletAdd'&&!clean(p.jdQuote)&&p.options.every(v=>/\[actual [^\]]+\]/i.test(clean(v.text)))&&!populated.has(JSON.stringify([p.sectionKey,p.itemIndex]));
     if(!conditional.length||conditional.length!==p.options.length||(!clean(p.jdQuote)&&!emptyTarget)||!clean(p.reason))throw Error('New JD content must require confirmation.');
    }else if(conditional.some(v=>p.kind!=='bullet'||p.action!=='modify'||!/\[actual [^\]]+\]/i.test(clean(v.text)))||conditional.length>1)throw Error('Invalid conditional recommendation.');
    if(p.qualityStatus!=='verified'&&!(p.qualityStatus==='needs_confirmation'&&conditional.length===p.options.length&&conditional.length>0))throw Error('Unverified recommendation.');

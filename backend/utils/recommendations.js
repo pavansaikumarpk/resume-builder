@@ -162,7 +162,7 @@ async function createRecommendations(data,jd,call,{expand=true}={}){
  const finalItems=[...items,...additions,...qualityAdditions];
  const notices=expand?diagnostics(data,relevantJD,targets,points):[];
  if(expand&&!requirements.length)notices.push({kind:'job',message:'No specific job requirements were identified. Check the full posting; the review can still improve general resume quality.'});
- if(gapReviewIncomplete)notices.push({kind:'job',message:'The additional JD gap review could not finish. Existing suggestions are available; run a new review to retry.'});
+ if(gapReviewIncomplete)notices.push({kind:'job',message:'The extra AI gap pass could not finish. Available suggestions and recognized missing keywords are shown; run a new review if needed.'});
  return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items:finalItems,changedPointCount:finalItems.filter(p=>p.action!=='keep').length,jobReview:{requirements,notices,additionCount:additions.length,qualityAdditionCount:qualityAdditions.length,proposedCount:proposals.length,verifiedCount:items.filter(p=>p.qualityStatus==='verified').length,gapReviewIncomplete}};
 
 }

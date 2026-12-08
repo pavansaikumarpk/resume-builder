@@ -101,6 +101,8 @@ async function mobileJourney(engine,ua,width){
   await skillCard.getByRole('checkbox',{name:'I confirm that this wording accurately describes my experience.'}).check();
   await addSkill.click();
   await page.getByRole('button',{name:/Pending /}).click();
+  assert.equal(await impactCard.getByRole('textbox',{name:'Option 1 wording'}).inputValue(),'Built APIs serving 40 users');
+  assert.equal(await applyIdea.isEnabled(),true);
   await applyIdea.click();
   assert.equal(await page.getByRole('button',{name:'Rate this',exact:true}).count(),0,'contextual feedback should respect seven-day snooze');
   await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();

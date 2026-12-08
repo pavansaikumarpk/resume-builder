@@ -8,10 +8,11 @@ import FeedbackPanel from '../components/FeedbackPanel';
 const rank=p=>p.priority==='high'?2:p.priority==='medium'?1:0;
 const label={modify:'Replace',remove:'Remove',add:'Add',keep:'Keep'};
 const box='rounded-xl border border-zinc-200 bg-white p-3 space-y-2';
-function PointCard({point,applied,skipped,onApply,onSkip,disabled}){
- const [selected,setSelected]=useState(0);
- const [edits,setEdits]=useState({});
- const [confirmed,setConfirmed]=useState({});
+function PointCard({point,applied,skipped,onApply,onSkip,disabled,draft,onDraft}){
+ const {selected=0,edits={},confirmed={}}=draft||{};
+ const setSelected=v=>onDraft(old=>({...old,selected:v}));
+ const setEdits=fn=>onDraft(old=>({...old,edits:fn(old.edits||{})}));
+ const setConfirmed=fn=>onDraft(old=>({...old,confirmed:fn(old.confirmed||{})}));
  const value=edits[selected]??point.options[selected]?.text??'';
  const action=point.action;
  const conditional=point.options[selected]?.requiresConfirmation===true;
@@ -49,6 +50,8 @@ export const AnalysisPanel=()=>{
  const generate=useResumeStore(s=>s.generateRecommendations),reset=useResumeStore(s=>s.clearGeneratedBullets);
  const apply=useResumeStore(s=>s.applyReviewChange),undo=useResumeStore(s=>s.undoReviewChange),skip=useResumeStore(s=>s.toggleReviewDismissed);
  const [filter,setFilter]=useState('pending'),[localError,setLocalError]=useState(''),[revision,setRevision]=useState(0);
+ const [drafts,setDrafts]=useState({});
+ const updateDraft=(id,fn)=>setDrafts(old=>({...old,[id]:fn(old[id]||{})}));
  const items=result?.items||[];
  const applied=new Set(session?.history?.map(h=>h.id)||[]),skipped=new Set(session?.dismissed||[]);
  const pending=items.filter(p=>p.action!=='keep'&&!applied.has(p.id)&&!skipped.has(p.id)).length;
@@ -66,7 +69,7 @@ export const AnalysisPanel=()=>{
    return [...map.values()];
  },[items]);
  const visible=p=>filter==='all'||(filter==='kept'?p.action==='keep':filter==='skipped'?skipped.has(p.id):filter==='applied'?applied.has(p.id):filter==='additions'?p.action==='add'&&!applied.has(p.id)&&!skipped.has(p.id):p.action!=='keep'&&!applied.has(p.id)&&!skipped.has(p.id));
- const start=async()=>{setLocalError('');setFilter('pending');setRevision(v=>v+1);await generate(jd);};
+ const start=async()=>{setLocalError('');setFilter('pending');setRevision(v=>v+1);setDrafts({});await generate(jd);};
  const onApply=(p,value,optionIndex,confirmed)=>{
    const r=apply({...p,value,optionIndex,confirmed});
    setLocalError(r.ok?'':r.message);
@@ -74,7 +77,7 @@ export const AnalysisPanel=()=>{
  return <div className="h-full flex flex-col bg-[#fbfdff] font-sans">
    <header className="shrink-0 border-b border-zinc-200 bg-white p-3">
      <div className="flex items-center justify-between gap-2"><h2 className="text-sm font-bold flex items-center gap-2 text-zinc-900"><Sparkles size={17} className="text-cyan-700"/> AI Resume Tailor</h2>
-     {result&&<button type="button" onClick={()=>{reset();setLocalError('');setFilter('pending');}} disabled={loading} className="flex items-center gap-1 text-xs font-semibold text-zinc-600"><RotateCcw size={13}/> New review</button>}</div>
+     {result&&<button type="button" onClick={()=>{reset();setDrafts({});setLocalError('');setFilter('pending');}} disabled={loading} className="flex items-center gap-1 text-xs font-semibold text-zinc-600"><RotateCcw size={13}/> New review</button>}</div>
      <p className="mt-1 text-xs text-zinc-500">Better points for your target job. You decide what changes.</p>
    </header>
    {(localError||error)&&<div role="alert" className="shrink-0 flex gap-2 bg-red-50 border-b border-red-100 p-3 text-xs text-red-800"><AlertCircle size={15}/><span>{localError||error}</span></div>}
@@ -110,7 +113,7 @@ export const AnalysisPanel=()=>{
         const list=g.items.filter(visible);if(!list.length)return null;
         if(filter==='pending')list.sort((a,b)=>rank(b)-rank(a));
         return <section key={g.key} className="space-y-2"><div className="border-b border-zinc-200 pb-1"><h3 className="text-xs font-bold text-zinc-800">{g.title}</h3>{g.subtitle&&<p className="text-[11px] text-zinc-500 break-words">{g.subtitle}</p>}</div>
-          {list.map(p=><PointCard key={revision+':'+p.id} point={p} applied={applied.has(p.id)} skipped={skipped.has(p.id)} onApply={onApply} onSkip={skip} disabled={loading||importing}/>)}
+          {list.map(p=><PointCard key={revision+':'+p.id} point={p} applied={applied.has(p.id)} skipped={skipped.has(p.id)} onApply={onApply} onSkip={skip} disabled={loading||importing} draft={drafts[p.id]} onDraft={fn=>updateDraft(p.id,fn)}/>)}
         </section>;
        })}
      </>}

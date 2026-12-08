@@ -4,7 +4,7 @@ const prompts=require('./recommendationPrompts.json');
 const schemas=require('./recommendationSchemas.json');
 const {expandDraftRows,groupProposals,rankVerifiedOptions}=require('./reviewEfficiency');
 const {usableImpactIdea}=require('./impactIdeas');
-const {jobText,additionTargets,collectRequirements,collectAdditions,diagnostics}=require('./jdExpansion');
+const {jobText,additionTargets,collectRequirements,collectAdditions,diagnostics,lexicalRequirements,lexicalAdditions,emptyEntrySuggestions}=require('./jdExpansion');
 const arr=v=>Array.isArray(v)?v:[];
 const txt=v=>typeof v==='string'?v.trim():'';
 const norm=v=>txt(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,' ').trim();
@@ -75,7 +75,9 @@ async function createRecommendations(data,jd,call,{expand=true}={}){
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
  const ideas=new Map(batches.flatMap(m=>[...(m.impactIdeas||[])]));
+ const expansionProvided=expand&&batches.some(m=>m.expansionProvided);
  const requirements=collectRequirements(batches.flatMap(m=>m.requirements||[]),relevantJD,points);
+ if(expansionProvided&&!requirements.length)requirements.push(...lexicalRequirements(relevantJD,points));
  let additions=collectAdditions(batches.flatMap(m=>m.additions||[]),targets,points,relevantJD);
  const decisions=new Map(),proposals=[];
  const keep=(p,reason)=>({...p,original:p.kind==='bulletAdd'?'':p.source,action:'keep',options:[],reason:txt(reason).slice(0,260),priority:'none'});
@@ -155,11 +157,13 @@ async function createRecommendations(data,jd,call,{expand=true}={}){
    additions=collectAdditions(raw?.additions,targets,points,relevantJD);
   }catch{gapReviewIncomplete=true;}
  }
- const finalItems=[...items,...additions];
+ if(expansionProvided&&!additions.length)additions=lexicalAdditions(relevantJD,points,targets);
+ const qualityAdditions=expansionProvided?emptyEntrySuggestions(targets,[...items,...additions]):[];
+ const finalItems=[...items,...additions,...qualityAdditions];
  const notices=expand?diagnostics(data,relevantJD,targets,points):[];
  if(expand&&!requirements.length)notices.push({kind:'job',message:'No specific job requirements were identified. Check the full posting; the review can still improve general resume quality.'});
  if(gapReviewIncomplete)notices.push({kind:'job',message:'The additional JD gap review could not finish. Existing suggestions are available; run a new review to retry.'});
- return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items:finalItems,changedPointCount:finalItems.filter(p=>p.action!=='keep').length,jobReview:{requirements,notices,additionCount:additions.length,proposedCount:proposals.length,verifiedCount:items.filter(p=>p.qualityStatus==='verified').length,gapReviewIncomplete}};
+ return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items:finalItems,changedPointCount:finalItems.filter(p=>p.action!=='keep').length,jobReview:{requirements,notices,additionCount:additions.length,qualityAdditionCount:qualityAdditions.length,proposedCount:proposals.length,verifiedCount:items.filter(p=>p.qualityStatus==='verified').length,gapReviewIncomplete}};
 
 }
 module.exports={createRecommendations};

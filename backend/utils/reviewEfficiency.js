@@ -12,6 +12,7 @@ function expandDraftRows(raw,ids){
  rows.impactIdeas=collectImpactIdeas(raw.impactIdeas,ids);
  rows.additions=Array.isArray(raw.additions)?raw.additions:[];
  rows.requirements=Array.isArray(raw.requirements)?raw.requirements:[];
+ rows.expansionProvided=Array.isArray(raw.requirements)&&Array.isArray(raw.additions);
  return rows;
 }
 function groupProposals(proposals,limit=24){

@@ -38,5 +38,18 @@ test('missing JD requirements without additions trigger a bounded gap pass',asyn
 });
 test('sparse student-only JD does not invent student status or job skills',async()=>{
  const r=await createRecommendations(base,'College interns are university students. Education Required: Enrolled in University. Equal Opportunity Employer (EEO) - protected veteran.',async(_system,payload)=>({keptIds:payload.points.map(p=>p.id),decisions:[],impactIdeas:[],requirements:[{quote:'Enrolled in University',status:'confirm',evidenceIds:[]}],additions:[{targetId:'skills',options:['University enrollment'],category:'Other',reason:'Eligibility',jdQuote:'Enrolled in University'}]}));
- assert.equal(r.jobReview.additionCount,0);assert.ok(r.jobReview.notices.some(n=>n.kind==='eligibility'));
+ assert.equal(r.jobReview.additionCount,0);assert.equal(r.jobReview.qualityAdditionCount,1);assert.ok(r.jobReview.notices.some(n=>n.kind==='eligibility'));assert.equal(r.items.find(p=>p.basis==='quality').options[0].requiresConfirmation,true);
+});
+
+test('all-kept modern model output still identifies explicit missing technical keywords and provides usable additions if gap model fails',async()=>{
+ let calls=0;
+ const data={summary:'Backend developer',experience:[{company:'Company',description:['Built Python services']}],skills:[{category:'Languages',items:[{name:'Python'}]}]};
+ const result=await createRecommendations(data,'Backend engineer with Python, Docker and Kubernetes.',async(_system,payload)=>{
+  calls++;
+  if(!payload.points)throw Error('Temporary provider error');
+  return {keptIds:payload.points.map(p=>p.id),decisions:[],impactIdeas:[],requirements:[],additions:[]};
+ });
+ assert.equal(calls,2);assert.equal(result.jobReview.gapReviewIncomplete,true);
+ assert.deepEqual(result.items.filter(p=>p.kind==='skillAdd').map(p=>p.options[0].text),['Docker','Kubernetes']);
+ assert.ok(result.items.filter(p=>p.action==='add').every(p=>p.qualityStatus==='needs_confirmation'));
 });

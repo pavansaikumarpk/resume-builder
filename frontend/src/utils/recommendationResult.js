@@ -26,7 +26,10 @@ export function validateRecommendations(base,result){
    if(p.action==='modify'&&!clean(p.original))throw Error('Invalid replacement.');
    const conditional=p.options.filter(v=>v?.requiresConfirmation===true);
    if(newConditional){
-    if(!conditional.length||conditional.length!==p.options.length||!clean(p.jdQuote)||!clean(p.reason))throw Error('New JD content must require confirmation.');
+    const quality=p.basis==='quality'&&p.kind==='bulletAdd'&&!clean(p.jdQuote)&&p.options.every(v=>/\[actual [^\]]+\]/i.test(clean(v.text)))&&![...expected.keys()].some(k=>{const a=JSON.parse(k);return a[0]==='bullet'&&a[1]===p.sectionKey&&a[2]===p.itemIndex;});
+    // Source inventory is mutated as decisions are consumed; verify the original inventory instead.
+    const emptyTarget=quality&&![...sourceInventory(base).expected.keys()].some(k=>{const a=JSON.parse(k);return a[0]==='bullet'&&a[1]===p.sectionKey&&a[2]===p.itemIndex;});
+    if(!conditional.length||conditional.length!==p.options.length||(!clean(p.jdQuote)&&!emptyTarget)||!clean(p.reason))throw Error('New JD content must require confirmation.');
    }else if(conditional.some(v=>p.kind!=='bullet'||p.action!=='modify'||!/\[actual [^\]]+\]/i.test(clean(v.text)))||conditional.length>1)throw Error('Invalid conditional recommendation.');
    if(p.qualityStatus!=='verified'&&!(p.qualityStatus==='needs_confirmation'&&conditional.length===p.options.length&&conditional.length>0))throw Error('Unverified recommendation.');
    if(p.qualityStatus==='verified'&&conditional.length&&conditional.length===p.options.length)throw Error('Unverified recommendation.');

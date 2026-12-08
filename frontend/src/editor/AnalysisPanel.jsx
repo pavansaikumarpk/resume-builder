@@ -27,7 +27,7 @@ function PointCard({point,applied,skipped,onApply,onSkip,disabled}){
    {point.jdQuote&&<p className="text-[11px] text-sky-800 break-words"><strong>JD:</strong> {point.jdQuote}</p>}
    <p className="text-xs text-zinc-600 leading-relaxed break-words">{point.reason}</p>
    {['modify','add'].includes(action)&&point.options.map((option,i)=><div key={i} className={'rounded-lg border p-2 '+(selected===i?'border-cyan-500 bg-cyan-50/30':'border-zinc-200')}>
-     <label className="flex gap-2 items-center text-xs font-semibold"><input type="radio" checked={selected===i} onChange={()=>setSelected(i)} disabled={applied||disabled}/>{option.requiresConfirmation?(action==='add'?'New JD-matched content · Confirm if true':'Impact idea · Confirm your facts'):i===0?'Option 1 · Recommended':'Option 2 · Alternative'}</label>
+     <label className="flex gap-2 items-center text-xs font-semibold"><input type="radio" checked={selected===i} onChange={()=>setSelected(i)} disabled={applied||disabled}/>{option.requiresConfirmation?(action==='add'?(point.basis==='quality'?'Complete missing details · Confirm if true':'New JD-matched content · Confirm if true'):'Impact idea · Confirm your facts'):i===0?'Option 1 · Recommended':'Option 2 · Alternative'}</label>
      <textarea aria-label={'Option '+(i+1)+' wording'} rows={point.kind==='text'?5:point.kind==='skill'?1:3} className="mt-2 w-full rounded-md border border-zinc-200 bg-white p-2 text-base sm:text-xs leading-relaxed text-zinc-900" value={edits[i]??option.text} onFocus={()=>setSelected(i)} onChange={e=>{setEdits(old=>({...old,[i]:e.target.value}));setConfirmed(old=>({...old,[i]:false}));}} disabled={applied||disabled}/>
      {option.reason&&<p className="mt-1 text-[11px] text-zinc-500">{option.reason}</p>}
      {option.requiresConfirmation&&<div className="mt-2 rounded-md bg-amber-50 p-2 text-xs text-amber-900 space-y-2"><p>This suggestion is not established by your resume. Add it only if it reflects your actual experience. Complete any bracketed fields or edit the wording.</p><label className="flex items-start gap-2"><input type="checkbox" className="mt-0.5" checked={confirmed[i]===true} disabled={applied||disabled||/\[|\]/.test(edits[i]??option.text)} onChange={e=>{setSelected(i);setConfirmed(old=>({...old,[i]:e.target.checked}));}}/>I confirm that this wording accurately describes my experience.</label></div>}
@@ -55,6 +55,7 @@ export const AnalysisPanel=()=>{
  const kept=items.filter(p=>p.action==='keep').length;
  const additions=items.filter(p=>p.action==='add'&&!applied.has(p.id)&&!skipped.has(p.id)).length;
  const jobReview=result?.jobReview;
+ const initialMissing=jobReview?.requirements?.filter(r=>r.status==='not_shown').length||0;
  const groups=useMemo(()=>{
    const map=new Map();
    for(const p of items){
@@ -95,10 +96,10 @@ export const AnalysisPanel=()=>{
         <details><summary className="text-xs text-zinc-600 cursor-pointer">View target JD</summary><p className="text-xs text-zinc-600 mt-2 whitespace-pre-wrap max-h-48 overflow-y-auto">{jd}</p></details>
        </div>
        {jobReview&&<div className={box}>
-        <h3 className="text-sm font-bold">Job fit &amp; missing requirements</h3>
+        <div className="flex justify-between gap-2 items-center"><h3 className="text-sm font-bold">Job fit &amp; missing requirements</h3><span className="shrink-0 text-[11px] font-semibold text-amber-800">{initialMissing} gaps at review</span></div>
         {(jobReview.notices||[]).map((n,i)=><p key={i} className={'rounded-md p-2 text-xs leading-relaxed '+(n.kind==='eligibility'?'bg-amber-50 text-amber-900':'bg-zinc-50 text-zinc-700')}>{n.message}</p>)}
         {(jobReview.requirements||[]).map((r,i)=><div key={i} className="border-b border-zinc-100 py-1.5 text-xs"><span className={'font-semibold '+(r.status==='mentioned'?'text-emerald-700':'text-amber-800')}>{r.status==='mentioned'?'Evidence mentioned':r.status==='not_shown'?'Not shown':'Confirm requirement'}</span><p className="mt-1 break-words">{r.quote}</p></div>)}
-        <p className="text-[10px] text-zinc-500">This is a JD evidence review, not a guaranteed ATS score or eligibility decision.</p>
+        <p className="text-[10px] text-zinc-500">This is the initial JD evidence review, not a guaranteed ATS score or eligibility decision. Start a new review after applying changes to reassess.</p>
        </div>}
        {(applied.size>0||pending===0)&&<FeedbackPanel source="ai_review" prompt question="Were the AI suggestions useful?"/>}
        <nav aria-label="Recommendation filters" className="sticky top-0 z-10 rounded-lg border bg-white p-1 flex flex-wrap gap-1">

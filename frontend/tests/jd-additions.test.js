@@ -22,3 +22,11 @@ test('reject addition with invalid target or missing confirmation flag',()=>{
  assert.throws(()=>validateRecommendations(base,result([keep,{...bullet,itemIndex:4}])),/Unsupported/);
  assert.throws(()=>validateRecommendations(base,result([keep,{...skill,options:[{text:'Docker'}]}])),/confirmation/);
 });
+
+test('empty-entry coaching does not require an invented JD quote, but cannot target nonempty entries',()=>{
+ const quality={...bullet,basis:'quality',jdQuote:'',options:[{text:'Completed [actual task] using [actual tools]',requiresConfirmation:true}]};
+ assert.doesNotThrow(()=>validateRecommendations(base,result([keep,quality])));
+ const populated={...base,experience:[{company:'Example employer',description:['Actual task']}]};
+ const old={id:'P2',kind:'bullet',sectionKey:'experience',itemIndex:0,bulletIndex:0,original:'Actual task',action:'keep',options:[]};
+ assert.throws(()=>validateRecommendations(populated,{...result([keep,old,quality]),reviewedPointCount:2,changedPointCount:1}),/confirmation/);
+});

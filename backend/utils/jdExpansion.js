@@ -64,7 +64,11 @@ function collectAdditions(raw,targets,points,jd){
    // No concrete invented quantitative claims in proposed new achievements:
    // use a placeholder for new measurements. Numbers appearing in actual
    // JD terms (e.g. HTTP/2, S3) remain usable in skills.
-   if(!skill&&/\d/.test(text.replace(/\[actual [^\[\]\r\n]+\]/gi,'')))continue;
+   if(!skill){
+    const without=text.replace(/\[actual [^\[\]\r\n]+\]/gi,'');
+    const numbers=without.match(/\b[\w.+#/-]*\d[\w.+#/-]*%?/g)||[];
+    if(numbers.some(token=>!(/^[a-z][a-z0-9.+#/-]*\d[a-z0-9.+#/-]*$/i.test(token)&&norm(jd).includes(norm(token)))))continue;
+   }
    options.push({text,reason:'Only use this if it accurately reflects your own experience.',requiresConfirmation:true});
   }
   if(!options.length)continue;
@@ -89,4 +93,34 @@ function diagnostics(data,jd,targets,points){
  for(const t of targets.filter(t=>t.kind==='bulletAdd'&&/[-–—]$/.test(t.itemTitle)).slice(0,3))notices.push({kind:'quality',message:'Project or experience title may be incomplete: '+t.itemTitle+'. Check the original document.'});
  return notices;
 }
-module.exports={jobText,additionTargets,collectRequirements,collectAdditions,diagnostics};
+// Conservative lexical backstop for explicit, recognizable technical terms.
+// No inferred roles, invented skills, legal terms or fabricated match scores.
+const TECH=['JavaScript','TypeScript','Python','Java','C++','C#','React','Angular','Vue.js','Node.js','Express.js','Spring Boot','FastAPI','Django','Flask','HTML','CSS','SQL','PostgreSQL','MySQL','MongoDB','Redis','Docker','Kubernetes','AWS','Azure','Google Cloud','Git','GitHub Actions','CI/CD','Linux','REST APIs','GraphQL','Microservices','Kafka','RabbitMQ','Pandas','NumPy','PyTorch','TensorFlow','Machine learning','Deep learning','LangChain','LangGraph','Unit testing','Integration testing','JUnit','Pytest','Playwright','Terraform','Data analysis','ETL','Power BI','Excel','Tableau'];
+const escape=v=>v.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\module.exports={jobText,additionTargets,collectRequirements,collectAdditions,diagnostics};');
+function findTerm(text,term){
+ return new RegExp('(^|[^a-z0-9_.+#])('+escape(term)+')(?=$|[^a-z0-9_+#])','i').exec(text)?.[2]||'';
+}
+function lexicalRequirements(jd,points){
+ const out=[];
+ for(const term of TECH){
+  const quote=findTerm(jd,term);
+  if(!quote)continue;
+  const ids=points.filter(p=>findTerm(p.source||'',term)).map(p=>p.id).slice(0,4);
+  out.push({quote,status:ids.length?'mentioned':'not_shown',evidenceIds:ids,lexical:true});
+  if(out.length>=12)break;
+ }
+ return out;
+}
+function lexicalAdditions(jd,points,targets){
+ if(!targets.some(t=>t.id==='skills'))return [];
+ const missing=lexicalRequirements(jd,points).filter(r=>r.status==='not_shown').slice(0,5);
+ return collectAdditions(missing.map(r=>({targetId:'skills',options:[r.quote],category:'Relevant skills',reason:'Explicit JD keyword not found in the current resume. Add only if you genuinely have this skill.',jdQuote:r.quote})),targets,points,jd);
+}
+function emptyEntrySuggestions(targets,existing,limit=3){
+ return targets.filter(t=>t.kind==='bulletAdd'&&!t.pointIds.length&&!existing.some(p=>p.kind==='bulletAdd'&&p.sectionKey===t.sectionKey&&p.itemIndex===t.itemIndex)).slice(0,limit).map((t,i)=>({
+  ...t,id:'Q'+(i+1),basis:'quality',original:'',source:'',action:'add',jdQuote:'',priority:'medium',qualityStatus:'needs_confirmation',
+  reason:'This entry has no achievement bullets. Describe what you actually did, using relevant details if they fit the job.',
+  options:[{text:'Contributed to [actual task or project] using [actual tools or methods], resulting in [actual deliverable or outcome].',reason:'Replace every placeholder with your actual experience.',requiresConfirmation:true}]
+ }));
+}
+module.exports={jobText,additionTargets,collectRequirements,collectAdditions,diagnostics,lexicalRequirements,lexicalAdditions,emptyEntrySuggestions};

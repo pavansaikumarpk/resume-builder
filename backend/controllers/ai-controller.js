@@ -646,7 +646,7 @@ const optimizeBullet=async(req,res)=>{
    return createRecommendations(data,jd,async(system,payload,maxTokens,providerOptions={})=>{
     const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,...providerOptions},0);
     return extractCleanJSON(raw);
-   });
+   },{expand:false});
   });
   const point=result.items.find(p=>p.kind==='bullet');
   return res.json({success:true,options:point?.action==='modify'?point.options.filter(x=>!x.requiresConfirmation).map(x=>x.text):[],message:'Only source-backed material improvements are shown.'});

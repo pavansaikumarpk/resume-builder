@@ -63,6 +63,7 @@ export function applyReviewSelection(data,session,op) {
     const offset=prior.filter(h=>h.meta.flatRemoved&&h.meta.itemIndex<i).length;
     const liveI=isFlat?i-offset:i;
     if (op.kind==='bulletAdd') {
+      if(op.action!=='add'||!src[i]||typeof src[i]!=='object'||Array.isArray(src[i]))return fail('Choose an existing resume entry.');
       if (duplicatePoint(data,key,-1,-1,value)) return fail('That point is already present in the resume.');
       if (isFlat) return fail('Add a separate activity manually with its correct date.');
       if (!rows[liveI]) return fail('The original entry is missing.');
@@ -99,6 +100,7 @@ export function applyReviewSelection(data,session,op) {
   } else if (op.kind==='skill'||op.kind==='skillAdd') {
     const rows=list(before);
     if (op.kind==='skillAdd') {
+      if(op.action!=='add')return fail('Invalid skill addition.');
       if (allSkillNames(rows).some(n=>skillKey(n)===skillKey(value))) return fail('That skill is already present.');
       const category=clean(op.category)||'Relevant skills';
       const i=rows.findIndex(c=>typeof c==='object'&&clean(c?.category).toLowerCase()===category.toLowerCase());

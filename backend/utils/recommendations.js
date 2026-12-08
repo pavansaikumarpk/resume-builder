@@ -4,6 +4,7 @@ const prompts=require('./recommendationPrompts.json');
 const schemas=require('./recommendationSchemas.json');
 const {expandDraftRows,groupProposals,rankVerifiedOptions}=require('./reviewEfficiency');
 const {usableImpactIdea}=require('./impactIdeas');
+const {jobText,additionTargets,collectRequirements,collectAdditions,diagnostics,lexicalRequirements,lexicalAdditions,emptyEntrySuggestions}=require('./jdExpansion');
 const arr=v=>Array.isArray(v)?v:[];
 const txt=v=>typeof v==='string'?v.trim():'';
 const norm=v=>txt(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,' ').trim();
@@ -55,10 +56,12 @@ function extraCandidates(data,points,groups){
  }
  return result;
 }
-async function createRecommendations(data,jd,call){
+async function createRecommendations(data,jd,call,{expand=true}={}){
  if(!validateResumeObject(data)||typeof jd!=='string'||jd.trim().length<20||jd.length>30000||JSON.stringify(data).length>180000)throw Object.assign(Error('Invalid resume or job description'),{status:400});
  const {points,groups,facts}=inventory(data);
  if(!points.length||points.length>96||!points.some(p=>p.source)&&!facts.length)throw Object.assign(Error('Add resume content or shorten your resume'),{status:400});
+ const targets=expand?additionTargets(data,points):[];
+ const relevantJD=jobText(jd);
  const extras=extraCandidates(data,points,groups),all=[...points,...extras];
  const context=points.filter(p=>p.source).map(compact);
  const evidence=[...context.map(p=>p.source),...facts,...extras.map(p=>p.source)].join('\n');
@@ -67,10 +70,15 @@ async function createRecommendations(data,jd,call){
  const batches=await limited(chunks(all,batchSize),batch=>{
   const ids=new Set(batch.map(p=>p.id));
   const otherEvidence=context.filter(p=>!ids.has(p.id));
-  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact)},Math.min(4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
+  const first=batch[0]===all[0];
+  return validated(call,prompts.draft,{jobDescription:relevantJD,candidateEvidence:otherEvidence,facts,points:batch.map(compact),additionTargets:first?targets:[],includeRequirements:expand&&first},Math.min(5600,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(first&&targets.length?1400:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
  const ideas=new Map(batches.flatMap(m=>[...(m.impactIdeas||[])]));
+ const expansionProvided=expand&&batches.some(m=>m.expansionProvided);
+ const requirements=collectRequirements(batches.flatMap(m=>m.requirements||[]),relevantJD,points);
+ if(expansionProvided&&!requirements.length)requirements.push(...lexicalRequirements(relevantJD,points));
+ let additions=collectAdditions(batches.flatMap(m=>m.additions||[]),targets,points,relevantJD);
  const decisions=new Map(),proposals=[];
  const keep=(p,reason)=>({...p,original:p.kind==='bulletAdd'?'':p.source,action:'keep',options:[],reason:txt(reason).slice(0,260),priority:'none'});
  for(const p of all){
@@ -99,7 +107,7 @@ async function createRecommendations(data,jd,call){
   const ids=new Set(batch.map(p=>p.id));
   const sources=new Set(batch.map(p=>p.sourceId));
   const checks=batch.map(({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote})=>({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote}));
-  return validated(call,prompts.verify,{jobDescription:jd,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2800,700+batch.length*65),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
+  return validated(call,prompts.verify,{jobDescription:relevantJD,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2800,700+batch.length*65),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
  });
  const verdicts=new Map(verdictBatches.flatMap(m=>[...m]));
  const originals=points.filter(p=>p.kind==='bullet');
@@ -140,6 +148,22 @@ async function createRecommendations(data,jd,call){
  }
  for(const ps of flatSections.values())if(ps.length&&ps.every(p=>decisions.get(p.id).action==='remove'))decisions.set(ps[0].id,keep(ps[0],'Retain at least one original activity.'));
  const items=all.map(p=>decisions.get(p.id)).filter(p=>p.kind!=='bulletAdd'||p.action==='add');
- return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items,changedPointCount:items.filter(p=>p.action!=='keep').length};
+ // A second, bounded gap-only pass when the first model reports missing
+ // requirements but yields no actionable additions. No fabricated match score.
+ let gapReviewIncomplete=false;
+ if(expand&&targets.length&&!additions.length&&requirements.some(r=>r.status==='not_shown'&&!/enrolled|university student|apprenticeship program/i.test(r.quote))){
+  try{
+   const raw=await call(prompts.gaps,{jobDescription:relevantJD,candidateEvidence:context,facts,additionTargets:targets,requirements:requirements.filter(r=>r.status==='not_shown')},2000,{jsonSchema:schemas.gaps,schemaName:'recommendation_gaps',preferBackup:true,reasoningEffort:'low'});
+   additions=collectAdditions(raw?.additions,targets,points,relevantJD);
+  }catch{gapReviewIncomplete=true;}
+ }
+ if(expansionProvided&&!additions.length)additions=lexicalAdditions(relevantJD,points,targets);
+ const qualityAdditions=expansionProvided?emptyEntrySuggestions(targets,[...items,...additions]):[];
+ const finalItems=[...items,...additions,...qualityAdditions];
+ const notices=expand?diagnostics(data,relevantJD,targets,points):[];
+ if(expand&&!requirements.length)notices.push({kind:'job',message:'No specific job requirements were identified. Check the full posting; the review can still improve general resume quality.'});
+ if(gapReviewIncomplete)notices.push({kind:'job',message:'The extra AI gap pass could not finish. Available suggestions and recognized missing keywords are shown; run a new review if needed.'});
+ return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items:finalItems,changedPointCount:finalItems.filter(p=>p.action!=='keep').length,jobReview:{requirements,notices,additionCount:additions.length,qualityAdditionCount:qualityAdditions.length,proposedCount:proposals.length,verifiedCount:items.filter(p=>p.qualityStatus==='verified').length,gapReviewIncomplete}};
+
 }
 module.exports={createRecommendations};

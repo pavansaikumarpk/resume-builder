@@ -10,6 +10,9 @@ function expandDraftRows(raw,ids){
  if(raw.decisions.some(row=>!row||!['modify','remove','add'].includes(row.action)))throw Error('Invalid AI decision');
  const rows=exactRows([...kept,...raw.decisions],ids);
  rows.impactIdeas=collectImpactIdeas(raw.impactIdeas,ids);
+ rows.additions=Array.isArray(raw.additions)?raw.additions:[];
+ rows.requirements=Array.isArray(raw.requirements)?raw.requirements:[];
+ rows.expansionProvided=Array.isArray(raw.requirements)&&Array.isArray(raw.additions);
  return rows;
 }
 function groupProposals(proposals,limit=24){

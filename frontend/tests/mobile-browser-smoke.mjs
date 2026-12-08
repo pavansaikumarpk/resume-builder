@@ -15,8 +15,8 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const id='01234567890123456789abcd';
 const user={_id:'01234567890123456789abce',username:'Sample Student',email:'sample@example.invalid',token:'fictional-local-test-token'};
-const resume={_id:id,title:'Sample resume',templateName:'jakes-resume',isPublic:false,updatedAt:'2026-12-07T12:00:00Z',resumeData:{summary:'Developer',personalInfo:{firstName:'Sample',lastName:'Student'},experience:[{company:'Sample employer',description:['Built APIs']}],sections:[{key:'summary',title:'Professional Summary',isCustom:false},{key:'experience',title:'Experience',isCustom:false}]}};
-const review={success:true,reviewVersion:3,reviewedPointCount:2,changedPointCount:2,items:[{id:'P1',kind:'text',sectionKey:'summary',sectionTitle:'Professional Summary',source:'Developer',original:'Developer',action:'modify',options:[{text:'Software developer',reason:'Clarifies role'},{text:'Backend developer',reason:'Focuses role'}],reason:'Clarifies role',priority:'high',qualityStatus:'verified'},{id:'P2',kind:'bullet',sectionKey:'experience',sectionTitle:'Experience',itemIndex:0,bulletIndex:0,original:'Built APIs',source:'Built APIs',action:'modify',options:[{text:'Built APIs serving [actual number of users] users',reason:'How many users were served?',requiresConfirmation:true}],reason:'Potential measurable impact',priority:'medium',qualityStatus:'needs_confirmation'}]};
+const resume={_id:id,title:'Sample resume',templateName:'jakes-resume',isPublic:false,updatedAt:'2026-12-07T12:00:00Z',resumeData:{summary:'Developer',personalInfo:{firstName:'Sample',lastName:'Student'},experience:[{company:'Sample employer',description:['Built APIs']}],skills:[],sections:[{key:'summary',title:'Professional Summary',isCustom:false},{key:'experience',title:'Experience',isCustom:false},{key:'skills',title:'Skills',isCustom:false}]}};
+const review={success:true,reviewVersion:3,reviewedPointCount:2,changedPointCount:3,jobReview:{requirements:[{quote:'Java applications',status:'not_shown',evidenceIds:[]}],notices:[],additionCount:1},items:[{id:'P1',kind:'text',sectionKey:'summary',sectionTitle:'Professional Summary',source:'Developer',original:'Developer',action:'modify',options:[{text:'Software developer',reason:'Clarifies role'},{text:'Backend developer',reason:'Focuses role'}],reason:'Clarifies role',priority:'high',qualityStatus:'verified'},{id:'P2',kind:'bullet',sectionKey:'experience',sectionTitle:'Experience',itemIndex:0,bulletIndex:0,original:'Built APIs',source:'Built APIs',action:'modify',options:[{text:'Built APIs serving [actual number of users] users',reason:'How many users were served?',requiresConfirmation:true}],reason:'Potential measurable impact',priority:'medium',qualityStatus:'needs_confirmation'},{id:'J1',kind:'skillAdd',sectionKey:'skills',sectionTitle:'Skills',category:'Languages',original:'',source:'',action:'add',options:[{text:'Java',requiresConfirmation:true}],reason:'Required language',jdQuote:'Java applications',priority:'high',qualityStatus:'needs_confirmation'}]};
 const checkWidth=async page=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'document overflows viewport');
 async function mobileJourney(engine,ua,width){
  const browser=await engine.launch({headless:true});
@@ -94,6 +94,15 @@ async function mobileJourney(engine,ua,width){
   assert.equal(await applyIdea.isEnabled(),false);
   await impactCard.getByRole('checkbox',{name:'I confirm that this wording accurately describes my experience.'}).check();
   assert.equal(await applyIdea.isEnabled(),true);
+  await page.getByRole('button',{name:'New additions 1',exact:true}).click();
+  const skillCard=page.locator('article').filter({hasText:'Required language'});
+  const addSkill=skillCard.getByRole('button',{name:'Add selected option',exact:true});
+  await addSkill.waitFor();assert.equal(await addSkill.isEnabled(),false);
+  await skillCard.getByRole('checkbox',{name:'I confirm that this wording accurately describes my experience.'}).check();
+  await addSkill.click();
+  await page.getByRole('button',{name:/Pending /}).click();
+  assert.equal(await impactCard.getByRole('textbox',{name:'Option 1 wording'}).inputValue(),'Built APIs serving 40 users');
+  assert.equal(await applyIdea.isEnabled(),true);
   await applyIdea.click();
   assert.equal(await page.getByRole('button',{name:'Rate this',exact:true}).count(),0,'contextual feedback should respect seven-day snooze');
   await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();
@@ -114,6 +123,7 @@ async function mobileJourney(engine,ua,width){
   for(let i=0;i<40&&(current.resumeData.summary!=='Backend developer'||current.resumeData.experience?.[0]?.description?.[0]!=='Built APIs serving 40 users');i++)await delay(100);
   assert.equal(current.resumeData.summary,'Backend developer');
   assert.equal(current.resumeData.experience[0].description[0],'Built APIs serving 40 users');
+  assert.equal(current.resumeData.skills[0].items[0].name,'Java');
   assert.equal(calls.create,1);assert.equal(calls.signup,2);assert.ok(calls.save>=1);
   for(let i=0;i<20&&!events.some(e=>e.event==='pdf_generate'&&e.outcome==='ok');i++)await delay(100);
   assert.ok(events.some(e=>e.event==='signup_http'&&e.outcome==='rate_limited'&&e.browser==='embedded'));

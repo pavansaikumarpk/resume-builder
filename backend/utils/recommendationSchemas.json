@@ -69,12 +69,79 @@
           ],
           "additionalProperties": false
         }
+      },
+      "additions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "targetId": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "category": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "jdQuote": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "targetId",
+            "options",
+            "category",
+            "reason",
+            "jdQuote"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "requirements": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "quote": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "mentioned",
+                "not_shown",
+                "confirm"
+              ]
+            },
+            "evidenceIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "quote",
+            "status",
+            "evidenceIds"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
       "keptIds",
       "decisions",
-      "impactIdeas"
+      "impactIdeas",
+      "additions",
+      "requirements"
     ],
     "additionalProperties": false
   },
@@ -116,6 +183,49 @@
     },
     "required": [
       "verdicts"
+    ],
+    "additionalProperties": false
+  },
+  "gaps": {
+    "type": "object",
+    "properties": {
+      "additions": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "targetId": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "category": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "jdQuote": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "targetId",
+            "options",
+            "category",
+            "reason",
+            "jdQuote"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "additions"
     ],
     "additionalProperties": false
   }

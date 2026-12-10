@@ -1,14 +1,20 @@
 import {sourceInventory} from './tailoredDraft.js';
+import {gapSkillKey,existingSkillNames,alreadyListed} from './skillGapIdentity.js';
 const clean=v=>typeof v==='string'?v.trim():'';
 const addr=p=>JSON.stringify(p.kind==='text'?['text',p.sectionKey]:p.kind==='skill'?['skill',p.categoryIndex,p.skillIndex]:['bullet',p.sectionKey,p.itemIndex,p.bulletIndex]);
 export function validateRecommendations(base,result){
  if(!result?.success||result.reviewVersion!==3||!Array.isArray(result.items))throw Error('The recommendation engine returned an incomplete review.');
- const {expected,groups}=sourceInventory(base),ids=new Set();
+ const {expected,groups}=sourceInventory(base),ids=new Set(),newSkills=new Set();
+ const skillNames=existingSkillNames(base.skills);
  let count=0,changes=0;
  for(const p of result.items){
-  if(!p||typeof p.id!=='string'||ids.has(p.id)||!['text','bullet','skill','bulletAdd'].includes(p.kind)||!['keep','modify','add','remove'].includes(p.action)||!Array.isArray(p.options)||p.options.length>2)throw Error('Invalid recommendation.');
+  if(!p||typeof p.id!=='string'||ids.has(p.id)||!['text','bullet','skill','bulletAdd','skillAdd'].includes(p.kind)||!['keep','modify','add','remove'].includes(p.action)||!Array.isArray(p.options)||p.options.length>2)throw Error('Invalid recommendation.');
   ids.add(p.id);
-  if(p.kind==='bulletAdd'){
+  if(p.kind==='skillAdd'){
+   const name=clean(p.options[0]?.text),key=gapSkillKey(name);
+   if(p.sectionKey!=='skills'||p.action!=='add'||clean(p.original)||!name||name.length>80||!key||newSkills.has(key)||alreadyListed(name,skillNames)||!clean(p.category)||clean(p.category).length>50||!clean(p.jdQuote)||clean(p.jdQuote).length>240||!['mentioned_elsewhere','not_evidenced'].includes(p.evidenceStatus)||p.options.length!==1||p.options[0]?.requiresConfirmation!==true||p.qualityStatus!=='needs_confirmation')throw Error('Invalid new skill suggestion.');
+   newSkills.add(key);
+  }else if(p.kind==='bulletAdd'){
    if(p.action!=='add'||!groups.get(JSON.stringify([p.sectionKey,p.itemIndex]))?.includes(clean(p.source)))throw Error('Unsupported additional point.');
   }else{
    const key=addr(p);
@@ -21,13 +27,14 @@ export function validateRecommendations(base,result){
    if(p.action==='remove'&&!clean(p.original))throw Error('Invalid removal.');
    if(p.action==='modify'&&!clean(p.original))throw Error('Invalid replacement.');
    const conditional=p.options.filter(v=>v?.requiresConfirmation===true);
-   if(conditional.some(v=>p.kind!=='bullet'||p.action!=='modify'||!/\[actual [^\]]+\]/i.test(clean(v.text)))||conditional.length>1)throw Error('Invalid conditional recommendation.');
+   if(conditional.some(v=>p.kind==='skillAdd'?p.action!=='add':p.kind!=='bullet'||p.action!=='modify'||!/\[actual [^\]]+\]/i.test(clean(v.text)))||conditional.length>1)throw Error('Invalid conditional recommendation.');
    if(p.qualityStatus!=='verified'&&!(p.qualityStatus==='needs_confirmation'&&p.options.length===1&&conditional.length===1))throw Error('Unverified recommendation.');
    if(p.qualityStatus==='verified'&&conditional.length&&conditional.length===p.options.length)throw Error('Unverified recommendation.');
    if(['modify','add'].includes(p.action)&&(!p.options.length||p.options.some(v=>!clean(v?.text))))throw Error('Missing replacement text.');
-   if(p.action==='add'&&p.kind!=='bulletAdd'&&(p.kind!=='text'||clean(p.original)))throw Error('Invalid addition.');
+   if(p.action==='add'&&!['bulletAdd','skillAdd'].includes(p.kind)&&(p.kind!=='text'||clean(p.original)))throw Error('Invalid addition.');
   }
  }
+ if(result.skillSuggestionCount!==undefined&&result.skillSuggestionCount!==newSkills.size)throw Error('Incomplete skill suggestions.');
  if(expected.size||count!==result.reviewedPointCount||changes!==result.changedPointCount)throw Error('The review missed one or more original points. Please retry.');
  return result;
 }

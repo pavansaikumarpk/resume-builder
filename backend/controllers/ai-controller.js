@@ -532,7 +532,7 @@ const magicTailor = async (req, res) => {
         return review(resumeData,jobDescription.trim(),async(system,payload,maxTokens,providerOptions={})=>{
           const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,...providerOptions},0);
           return extractCleanJSON(raw);
-        });
+        },{includeSkillGaps:req.body.mode==='recommendations'});
       });
       return res.status(200).json(result);
     }

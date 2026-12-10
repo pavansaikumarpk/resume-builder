@@ -29,3 +29,20 @@ test('invalid interpretation cannot masquerade as a completed company analysis',
  assert.equal(await analyzeJobContext(jd,[],async()=>{calls++;return {...raw,priorities:[]};}),null);
  assert.equal(calls,2);
 });
+
+test('the same resume receives distinct role context for two different job postings',async()=>{
+ const resume={summary:'Developer',experience:[{description:['Built Python APIs and SQL reporting services']}]};
+ const jobs=[
+  ['Acme','Backend Engineer','Design reliable APIs','API reliability'],
+  ['Example Bank','Data Analyst','Analyze SQL reports','Reporting and analysis']
+ ];
+ for(const [company,role,quote,priority] of jobs){
+  const jd=company+' is hiring a '+role+'. '+quote+' and deliver clear results.';
+  const result=await createRecommendations(resume,jd,async(_system,payload,_tokens,options)=>{
+   if(options.schemaName==='job_context')return {company,role,domain:'',domainQuote:'',seniority:'',seniorityQuote:'',priorities:[{name:priority,kind:'responsibility',jdQuote:quote,evidenceIds:['P2'],gap:''}]};
+   assert.equal(payload.jobContext.role,role);assert.equal(payload.jobContext.priorities[0].name,priority);
+   return {keptIds:payload.points.map(p=>p.id),decisions:[],impactIdeas:[],skillRequirements:[]};
+  },{includeJobContext:true,includeSkillGaps:true});
+  assert.equal(result.jobContext.company,company);assert.equal(result.jobContext.role,role);
+ }
+});

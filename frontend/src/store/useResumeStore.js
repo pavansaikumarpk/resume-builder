@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import api from '../utils/api';
-import { applyReviewSelection, undoReviewSelection } from '../utils/reviewSession.js';
+import { applyReviewSelection, applyReviewSkillBatch, undoReviewSelection } from '../utils/reviewSession.js';
 import { validateRecommendations } from '../utils/recommendationResult.js';
 import {reportEvent} from '../utils/telemetry.js';
 import { v4 as uuidv4 } from 'uuid';
@@ -447,6 +447,20 @@ export const useResumeStore = create((set, get) => ({
     if(source.options.length&&(!Number.isInteger(op.optionIndex)||!source.options[op.optionIndex]))return {ok:false,message:'Select a valid recommendation first.'};
     const result=applyReviewSelection(activeResume.resumeData,reviewSession,{...source,value:op.value,optionIndex:op.optionIndex,confirmed:op.confirmed,newId:uuidv4(),newCategoryId:uuidv4()});
     if (result.ok) {updateResumeData(result.data);set({reviewSession:result.session});reportEvent('recommendation_applied');}
+    return result;
+  },
+  applyReviewSkillBatch: (ops) => {
+    const {activeResume,reviewSession,updateResumeData,generatedBullets}=get();
+    if (!reviewSession || activeResume?._id!==reviewSession.resumeId) return {ok:false,message:'Review the current resume first.'};
+    if(!Array.isArray(ops)||!ops.length)return {ok:false,message:'Select at least one skill.'};
+    const resolved=[];
+    for(const op of ops){
+      const source=generatedBullets?.items?.find(p=>p.id===op.id&&p.kind==='skillAdd');
+      if(!source||op.optionIndex!==0||op.confirmed!==true||!source.options[0])return {ok:false,message:'Select valid skills first.'};
+      resolved.push({...source,value:op.value,optionIndex:0,confirmed:true,newId:uuidv4(),newCategoryId:uuidv4()});
+    }
+    const result=applyReviewSkillBatch(activeResume.resumeData,reviewSession,resolved,uuidv4());
+    if(result.ok){updateResumeData(result.data);set({reviewSession:result.session});for(const op of resolved)reportEvent('recommendation_applied');}
     return result;
   },
   toggleReviewDismissed: (id) => {

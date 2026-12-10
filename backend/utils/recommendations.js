@@ -5,6 +5,7 @@ const schemas=require('./recommendationSchemas.json');
 const {expandDraftRows,groupProposals,rankVerifiedOptions}=require('./reviewEfficiency');
 const {usableImpactIdea}=require('./impactIdeas');
 const {buildSkillGaps}=require('./skillGaps');
+const {analyzeJobContext}=require('./jobContext');
 const arr=v=>Array.isArray(v)?v:[];
 const txt=v=>typeof v==='string'?v.trim():'';
 const norm=v=>txt(v).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu,' ').trim();
@@ -29,7 +30,7 @@ async function limited(batches,fn){
 async function validated(call,system,payload,tokens,key,ids,check){
  for(let i=0;i<2;i++){
   try{
-   const raw=await call(system,{...payload,repair:i?'Return each expected ID exactly once and use the required schema.':undefined},tokens,{jsonSchema:schemas[key],schemaName:'recommendation_'+key,preferBackup:key==='verdicts',reasoningEffort:'low'});
+   const raw=await call(system,{...payload,repair:i?'Return each expected ID exactly once and use the required schema.':undefined},tokens,{jsonSchema:schemas[key],schemaName:'recommendation_'+key,preferBackup:key==='verdicts',reasoningEffort:key==='decisions'&&payload.jobContext?'medium':'low'});
    const rows=key==='decisions'?expandDraftRows(raw,ids):exactRows(raw?.[key],ids);
    if(check&&!Array.from(rows.values()).every(check))throw Error('Invalid review row');
    return rows;
@@ -56,7 +57,7 @@ function extraCandidates(data,points,groups){
  }
  return result;
 }
-async function createRecommendations(data,jd,call,{includeSkillGaps=false}={}){
+async function createRecommendations(data,jd,call,{includeSkillGaps=false,includeJobContext=false}={}){
  if(!validateResumeObject(data)||typeof jd!=='string'||jd.trim().length<20||jd.length>30000||JSON.stringify(data).length>180000)throw Object.assign(Error('Invalid resume or job description'),{status:400});
  const {points,groups,facts}=inventory(data);
  if(!points.length||points.length>96||!points.some(p=>p.source)&&!facts.length)throw Object.assign(Error('Add resume content or shorten your resume'),{status:400});
@@ -64,13 +65,14 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false}={}){
  const context=points.filter(p=>p.source).map(compact);
  const evidence=[...context.map(p=>p.source),...facts,...extras.map(p=>p.source)].join('\n');
  if(JSON.stringify({context,facts,extras}).length>45000)throw Object.assign(Error('Resume evidence exceeds review limit'),{status:400});
+ const jobContext=includeJobContext?await analyzeJobContext(jd,context,call):null;
  const batchSize=all.length<=36&&JSON.stringify(all.map(compact)).length<=13000?36:18;
  const batches=await limited(chunks(all,batchSize),batch=>{
   const ids=new Set(batch.map(p=>p.id));
   const otherEvidence=context.filter(p=>!ids.has(p.id));
   const firstBatch=batch[0]?.id===all[0]?.id;
   const extractSkills=includeSkillGaps&&firstBatch;
-  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact),extractSkills},Math.min(extractSkills?6500:4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(extractSkills?2200:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
+  return validated(call,prompts.draft,{jobDescription:jd,jobContext:jobContext||undefined,candidateEvidence:otherEvidence,facts,points:batch.map(compact),extractSkills},Math.min(extractSkills?6500:4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(extractSkills?2200:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
  const ideas=new Map(batches.flatMap(m=>[...(m.impactIdeas||[])]));
@@ -102,7 +104,7 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false}={}){
   const ids=new Set(batch.map(p=>p.id));
   const sources=new Set(batch.map(p=>p.sourceId));
   const checks=batch.map(({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote})=>({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote}));
-  return validated(call,prompts.verify,{jobDescription:jd,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2800,700+batch.length*65),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
+  return validated(call,prompts.verify,{jobDescription:jd,jobContext:jobContext||undefined,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2800,700+batch.length*65),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)));
  });
  const verdicts=new Map(verdictBatches.flatMap(m=>[...m]));
  const originals=points.filter(p=>p.kind==='bullet');
@@ -145,6 +147,6 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false}={}){
  const items=all.map(p=>decisions.get(p.id)).filter(p=>p.kind!=='bulletAdd'||p.action==='add');
  const skillSuggestions=includeSkillGaps?buildSkillGaps(data,jd,batches.flatMap(m=>m.skillRequirements||[]),points,facts):[];
  items.push(...skillSuggestions);
- return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items,skillSuggestionCount:skillSuggestions.length,changedPointCount:items.filter(p=>p.action!=='keep').length};
+ return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items,skillSuggestionCount:skillSuggestions.length,...(includeJobContext?{jobContext,jobContextStatus:jobContext?'analyzed':'unavailable'}:{}),changedPointCount:items.filter(p=>p.action!=='keep').length};
 }
 module.exports={createRecommendations};

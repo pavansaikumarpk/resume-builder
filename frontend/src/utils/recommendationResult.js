@@ -34,6 +34,10 @@ export function validateRecommendations(base,result){
    if(p.action==='add'&&!['bulletAdd','skillAdd'].includes(p.kind)&&(p.kind!=='text'||clean(p.original)))throw Error('Invalid addition.');
   }
  }
+ if(result.jobContext){
+   const c=result.jobContext, validText=(x,n)=>typeof x==='string'&&x.length<=n;
+   if(!['company','role','domain','seniority'].every(k=>validText(c[k],100))||!['domainQuote','seniorityQuote'].every(k=>validText(c[k],220))||!Array.isArray(c.priorities)||!c.priorities.length||c.priorities.length>7||c.priorities.some(p=>!p||!validText(p.name,90)||!clean(p.name)||!validText(p.jdQuote,220)||!clean(p.jdQuote)||!validText(p.gap,160)||!['requirement','responsibility','preferred'].includes(p.kind)||!Array.isArray(p.evidenceIds)||p.evidenceIds.length>3||p.evidenceIds.some(id=>!result.items.some(x=>x.id===id&&x.kind!=='skillAdd'&&x.kind!=='bulletAdd'&&clean(x.original)))))throw Error('Invalid target job analysis.');
+ }
  if(result.skillSuggestionCount!==undefined&&result.skillSuggestionCount!==newSkills.size)throw Error('Incomplete skill suggestions.');
  if(expected.size||count!==result.reviewedPointCount||changes!==result.changedPointCount)throw Error('The review missed one or more original points. Please retry.');
  return result;

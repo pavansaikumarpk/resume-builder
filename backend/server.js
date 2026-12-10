@@ -1,3 +1,10 @@
+// Hostinger may launch server.js directly, bypassing npm's engine checks.
+// Fail before loading dependencies that require modern JavaScript runtime APIs.
+if (Number(process.versions.node.split('.')[0]) !== 22) {
+  console.error(`Unsupported Node.js runtime ${process.version}. Select Node.js 22.x in Hostinger deployment settings and redeploy.`);
+  process.exit(1);
+}
+
 const express = require('express');
 const dotenv = require('dotenv');
 const cookieParser = require('cookie-parser');

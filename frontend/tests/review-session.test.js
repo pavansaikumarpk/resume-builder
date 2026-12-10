@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {applyReviewSelection,undoReviewSelection,reviewEvidenceTargets} from '../src/utils/reviewSession.js';
+import {applyReviewSelection,applyReviewSkillBatch,undoReviewSelection,reviewEvidenceTargets} from '../src/utils/reviewSession.js';
 const session=base=>({base,version:2,history:[]});
 const op=(id,overrides)=>({id,kind:'bullet',sectionKey:'experience',itemIndex:0,action:'remove',...overrides});
 test('blank lines and removing first point do not shift later recommendation',()=>{
@@ -79,4 +79,23 @@ test('duplicate hidden content does not block adding a visible point',()=>{
   const base={experience:[{description:['Built APIs']}],projects:[{name:'Project',description:['Tested code']}],sections:[{key:'projects'}]};
   const result=applyReviewSelection(base,session(base),{id:'evidence-R1-projects:0',kind:'bulletAdd',sectionKey:'projects',itemIndex:0,action:'add',value:'Built APIs'});
   assert.equal(result.ok,true);
+});
+
+const newSkill=(id,value,category='Tools')=>({id,kind:'skillAdd',action:'add',category,value,qualityStatus:'needs_confirmation',confirmed:true,newId:id,newCategoryId:'cat-'+id});
+test('batch adds multiple categories and one undo restores the original resume',()=>{
+ const base={summary:'Developer',sections:[{key:'summary'}]};
+ const r=applyReviewSkillBatch(base,session(base),[newSkill('a','Azure'),newSkill('b','Docker'),newSkill('c','Java','Languages')],'batch-1');
+ assert.equal(r.ok,true);
+ assert.deepEqual(r.data.skills.map(c=>c.items.map(i=>i.name)),[['Azure','Docker'],['Java']]);
+ assert.equal(r.session.history.length,3);
+ assert.deepEqual(undoReviewSelection(r.data,r.session).data,base);
+ assert.equal(undoReviewSelection(r.data,r.session).session.history.length,0);
+});
+test('invalid duplicate, unconfirmed or stale batch never partially applies',()=>{
+ const base={skills:[]};
+ const s=session(base);
+ assert.equal(applyReviewSkillBatch(base,s,[newSkill('a','Azure'),newSkill('b','Azure')],'batch-1').ok,false);
+ assert.equal(applyReviewSkillBatch(base,s,[newSkill('a','Azure'),{...newSkill('b','Docker'),confirmed:false}],'batch-2').ok,false);
+ assert.equal(applyReviewSkillBatch({skills:[{category:'Manual',items:[]}]},s,[newSkill('a','Azure')],'batch-3').ok,false);
+ assert.deepEqual(base,{skills:[]});assert.equal(s.history.length,0);
 });

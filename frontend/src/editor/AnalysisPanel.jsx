@@ -24,7 +24,7 @@ function PointCard({point,applied,skipped,onApply,onSkip,disabled}){
    </div>
    {point.original&&<div><p className="text-[10px] font-semibold uppercase tracking-wide text-zinc-500">Original {point.kind==='bullet'?'point '+(point.bulletIndex+1):''}</p><p className="text-xs leading-relaxed text-zinc-700 whitespace-pre-wrap break-words">{point.original}</p></div>}
    {point.kind==='bulletAdd'&&<div className="bg-zinc-50 rounded-md p-2 text-xs"><strong>Existing evidence:</strong> {point.source}</div>}
-   {point.jdQuote&&<p className="text-[11px] text-sky-800 break-words"><strong>JD:</strong> {point.jdQuote}</p>}
+   {point.jdQuote&&<p className="text-[11px] text-sky-800 break-words"><strong>{point.matchType==='related'?'Related JD requirement:':'JD:'}</strong> {point.jdQuote}</p>}
    <p className="text-xs text-zinc-600 leading-relaxed break-words">{point.reason}</p>
    {['modify','add'].includes(action)&&point.options.map((option,i)=><div key={i} className={'rounded-lg border p-2 '+(selected===i?'border-cyan-500 bg-cyan-50/30':'border-zinc-200')}>
      <label className="flex gap-2 items-center text-xs font-semibold"><input type="radio" checked={selected===i} onChange={()=>setSelected(i)} disabled={applied||disabled}/>{point.kind==='skillAdd'?'Suggested skill · Confirm before adding':option.requiresConfirmation?'Impact idea · Confirm your facts':i===0?'Option 1 · Recommended':'Option 2 · Alternative'}</label>
@@ -54,12 +54,13 @@ export const AnalysisPanel=()=>{
  const pending=items.filter(p=>p.action!=='keep'&&!applied.has(p.id)&&!skipped.has(p.id)).length;
  const kept=items.filter(p=>p.action==='keep').length;
  const skillSuggestions=items.filter(p=>p.kind==='skillAdd');
+ const explicitSkills=skillSuggestions.filter(p=>p.matchType!=='related').length;
  const pendingSkills=skillSuggestions.filter(p=>!applied.has(p.id)&&!skipped.has(p.id)).length;
  const groups=useMemo(()=>{
    const map=new Map();
    for(const p of items){
-     const key=['skill','skillAdd'].includes(p.kind)?p.kind+':'+p.category:p.sectionKey+':'+(p.itemIndex??'text');
-     const group=map.get(key)||{key,title:p.sectionTitle||(['skill','skillAdd'].includes(p.kind)?'Skills':p.sectionKey),subtitle:p.itemTitle||p.category,items:[]};
+     const key=['skill','skillAdd'].includes(p.kind)?p.kind+':'+(p.matchType||'')+':'+p.category:p.sectionKey+':'+(p.itemIndex??'text');
+     const group=map.get(key)||{key,title:p.kind==='skillAdd'?(p.matchType==='related'?'Related skills · Optional':'Skills requested by the JD'):p.sectionTitle||(p.kind==='skill'?'Skills':p.sectionKey),subtitle:p.itemTitle||p.category,items:[]};
      group.items.push(p);map.set(key,group);
    }
    return [...map.values()];
@@ -92,7 +93,7 @@ export const AnalysisPanel=()=>{
         <div className="flex justify-between items-center"><h3 className="text-sm font-bold">Review complete</h3><button type="button" disabled={!applied.size||importing||loading} onClick={()=>{const r=undo();setLocalError(r.ok?'':r.message);}} className="flex gap-1 items-center text-xs text-zinc-600 disabled:opacity-40"><Undo2 size={14}/> Undo last</button></div>
         <div className="grid grid-cols-3 gap-1 text-center">{[[result.reviewedPointCount,'Reviewed'],[pending,'Pending'],[applied.size,'Applied']].map(([v,l])=><div key={l} className="bg-zinc-50 rounded-md py-2"><div className="text-lg font-bold">{v}</div><div className="text-[10px] text-zinc-500">{l}</div></div>)}</div>
         <p className="text-[11px] text-zinc-600">{kept} original points retained. Keeping a point does not mean the resume fully matches the job. Review suggested skills and wording; confirm new facts before applying.</p>
-        {skillSuggestions.length>0&&<div className="rounded-lg border border-sky-100 bg-sky-50 p-3 space-y-2"><p className="text-sm font-semibold text-sky-900">{skillSuggestions.length} job-specific skill suggestions</p><p className="text-xs text-sky-800">These are requested by the job, not proof of your qualifications. Add only skills you actually have. For framework alternatives, choose the ones you know.</p><button type="button" onClick={()=>setFilter('skills')} className="min-h-10 text-xs font-semibold text-sky-800 underline">Review skills ({pendingSkills} pending)</button></div>}
+        {skillSuggestions.length>0&&<div className="rounded-lg border border-sky-100 bg-sky-50 p-3 space-y-2"><p className="text-sm font-semibold text-sky-900">{skillSuggestions.length} job-specific skill suggestions</p><p className="text-xs text-sky-800">{explicitSkills} requested by the JD · {skillSuggestions.length-explicitSkills} related to the role. Add only skills you actually have. For framework alternatives, choose the ones you know.</p><button type="button" onClick={()=>setFilter('skills')} className="min-h-10 text-xs font-semibold text-sky-800 underline">Review skills ({pendingSkills} pending)</button></div>}
         <details><summary className="text-xs text-zinc-600 cursor-pointer">View target JD</summary><p className="text-xs text-zinc-600 mt-2 whitespace-pre-wrap max-h-48 overflow-y-auto">{jd}</p></details>
        </div>
        {(applied.size>0||pending===0)&&<FeedbackPanel source="ai_review" prompt question="Were the AI suggestions useful?"/>}
@@ -100,7 +101,7 @@ export const AnalysisPanel=()=>{
         {[['pending','Pending '+pending],...(skillSuggestions.length?[['skills','JD skills '+skillSuggestions.length]]:[]),['all','All'],['kept','Kept '+kept],['skipped','Skipped '+skipped.size],['applied','Applied '+applied.size]].map(([id,t])=><button key={id} type="button" aria-pressed={filter===id} onClick={()=>setFilter(id)} className={'flex-1 rounded-md px-2 py-2 text-[11px] font-semibold whitespace-nowrap '+(filter===id?'bg-zinc-900 text-white':'text-zinc-600 hover:bg-zinc-50')}>{t}</button>)}
        </nav>
        {!items.some(visible)&&<p className={box+' text-xs text-zinc-600'}>{filter==='pending'?'No pending recommendations. This does not guarantee a full job match. Check the job requirements before applying.':'No points in this view.'}</p>}
-       {(filter==='pending'?[...groups].sort((a,b)=>Number(b.items.some(p=>p.kind==='skillAdd'&&visible(p)))-Number(a.items.some(p=>p.kind==='skillAdd'&&visible(p)))||Math.max(0,...b.items.filter(visible).map(rank))-Math.max(0,...a.items.filter(visible).map(rank))):groups).map(g=>{
+       {(filter==='pending'?[...groups].sort((a,b)=>Number(b.items.some(p=>p.kind==='skillAdd'&&p.matchType!=='related'&&visible(p)))-Number(a.items.some(p=>p.kind==='skillAdd'&&p.matchType!=='related'&&visible(p)))||Number(b.items.some(p=>p.kind==='skillAdd'&&visible(p)))-Number(a.items.some(p=>p.kind==='skillAdd'&&visible(p)))||Math.max(0,...b.items.filter(visible).map(rank))-Math.max(0,...a.items.filter(visible).map(rank))):groups).map(g=>{
         const list=g.items.filter(visible);if(!list.length)return null;
         if(filter==='pending')list.sort((a,b)=>rank(b)-rank(a));
         return <section key={g.key} className="space-y-2"><div className="border-b border-zinc-200 pb-1"><h3 className="text-xs font-bold text-zinc-800">{g.title}</h3>{g.subtitle&&<p className="text-[11px] text-zinc-500 break-words">{g.subtitle}</p>}</div>

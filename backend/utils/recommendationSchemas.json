@@ -90,13 +90,25 @@
                 "high",
                 "medium"
               ]
+            },
+            "matchType": {
+              "type": "string",
+              "enum": [
+                "explicit",
+                "related"
+              ]
+            },
+            "relevance": {
+              "type": "string"
             }
           },
           "required": [
             "name",
             "category",
             "jdQuote",
-            "priority"
+            "priority",
+            "matchType",
+            "relevance"
           ],
           "additionalProperties": false
         }

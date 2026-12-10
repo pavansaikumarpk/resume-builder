@@ -12,7 +12,7 @@ export function validateRecommendations(base,result){
   ids.add(p.id);
   if(p.kind==='skillAdd'){
    const name=clean(p.options[0]?.text),key=gapSkillKey(name);
-   if(p.sectionKey!=='skills'||p.action!=='add'||clean(p.original)||!name||name.length>80||!key||newSkills.has(key)||alreadyListed(name,skillNames)||!clean(p.category)||clean(p.category).length>50||!clean(p.jdQuote)||clean(p.jdQuote).length>240||!['mentioned_elsewhere','not_evidenced'].includes(p.evidenceStatus)||p.options.length!==1||p.options[0]?.requiresConfirmation!==true||p.qualityStatus!=='needs_confirmation')throw Error('Invalid new skill suggestion.');
+   if(p.sectionKey!=='skills'||p.action!=='add'||clean(p.original)||!name||name.length>80||!key||newSkills.has(key)||alreadyListed(name,skillNames)||!clean(p.category)||clean(p.category).length>50||!clean(p.jdQuote)||clean(p.jdQuote).length>240||!['mentioned_elsewhere','not_evidenced'].includes(p.evidenceStatus)||(p.matchType!==undefined&&!['explicit','related'].includes(p.matchType))||p.options.length!==1||p.options[0]?.requiresConfirmation!==true||p.qualityStatus!=='needs_confirmation')throw Error('Invalid new skill suggestion.');
    newSkills.add(key);
   }else if(p.kind==='bulletAdd'){
    if(p.action!=='add'||!groups.get(JSON.stringify([p.sectionKey,p.itemIndex]))?.includes(clean(p.source)))throw Error('Unsupported additional point.');

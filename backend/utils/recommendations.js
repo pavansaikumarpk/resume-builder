@@ -70,7 +70,7 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false}={}){
   const otherEvidence=context.filter(p=>!ids.has(p.id));
   const firstBatch=batch[0]?.id===all[0]?.id;
   const extractSkills=includeSkillGaps&&firstBatch;
-  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact),extractSkills},Math.min(extractSkills?6000:4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(extractSkills?1700:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
+  return validated(call,prompts.draft,{jobDescription:jd,candidateEvidence:otherEvidence,facts,points:batch.map(compact),extractSkills},Math.min(extractSkills?6500:4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(extractSkills?2200:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options));
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
  const ideas=new Map(batches.flatMap(m=>[...(m.impactIdeas||[])]));

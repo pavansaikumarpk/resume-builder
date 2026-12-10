@@ -5,7 +5,7 @@ import {applyReviewSelection,undoReviewSelection} from '../src/utils/reviewSessi
 const base={summary:'Backend developer',skills:[{id:'cat',category:'Programming',items:[{id:'p',name:'Python (Basic)'}]}],sections:[{key:'summary'},{key:'skills'}]};
 const keep={id:'P1',kind:'text',sectionKey:'summary',original:'Backend developer',action:'keep',options:[]};
 const original={id:'P2',kind:'skill',sectionKey:'skills',categoryIndex:0,skillIndex:0,original:'Python (Basic)',action:'keep',options:[]};
-const addition={id:'SUG1',kind:'skillAdd',sectionKey:'skills',category:'Programming',original:'',action:'add',qualityStatus:'needs_confirmation',evidenceStatus:'not_evidenced',jdQuote:'Great SQL skills',options:[{text:'SQL',requiresConfirmation:true}]};
+const addition={id:'SUG1',kind:'skillAdd',sectionKey:'skills',category:'Programming',original:'',action:'add',qualityStatus:'needs_confirmation',evidenceStatus:'not_evidenced',matchType:'explicit',jdQuote:'Great SQL skills',options:[{text:'SQL',requiresConfirmation:true}]};
 const result={success:true,reviewVersion:3,reviewedPointCount:2,changedPointCount:1,skillSuggestionCount:1,items:[keep,original,addition]};
 const session={base,version:2,history:[],dismissed:[]};
 test('new JD skill is separate from original coverage and needs explicit confirmation',()=>{

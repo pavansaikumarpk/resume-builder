@@ -84,35 +84,50 @@ function buildSkillGaps(data,jd,modelRows,points,facts){
  const existingCategories=(Array.isArray(data.skills)?data.skills:[]).map(g=>clean(g?.category)).filter(Boolean);
  const evidence=points.filter(p=>p.kind!=='skill').map(p=>p.source).concat(facts||[]).join('\n');
  const seen=new Set(),candidates=[];
- const add=(name,category,quote,priority)=>{
+ const add=(name,category,quote,priority,matchType='explicit',relevance='')=>{
   name=clean(name);category=clean(category);quote=plain(quote);
   if(!name||name.length>80||/[\r\n<>\[\]]/.test(name)||!quote||quote.length>240||!plain(jd).toLowerCase().includes(quote.toLowerCase()))return;
   const [canonical,defaultCategory,variants]=termsFor(name);
   // A model cannot turn a JD quote into an unrelated invented skill. Unknown
   // skills are accepted only when the proposed name actually occurs in the quote.
-  if(![canonical,...variants].some(v=>findPhrase(quote,v)))return;
+  if(matchType==='explicit'&&![canonical,...variants].some(v=>findPhrase(quote,v)))return;
+  if(matchType==='related'&&(!clean(relevance)||clean(relevance).length>180||quote.length<4))return;
   const key=identity(canonical);
   if(seen.has(key)||keys.has(key)||alreadyListed(canonical,names))return;
   seen.add(key);
   const targetCategory=defaultCategory==='Relevant skills'&&category&&category.length<=50&&!/[\r\n<>\[\]]/.test(category)?category:defaultCategory;
   const categoryName=existingCategories.find(c=>gapSkillKey(c)===gapSkillKey(targetCategory))||targetCategory;
   const mentioned=[canonical,...variants].some(v=>findPhrase(evidence,v));
-  candidates.push({name:canonical,category:categoryName,jdQuote:quote,priority:priority==='medium'?'medium':'high',evidenceStatus:mentioned?'mentioned_elsewhere':'not_evidenced'});
+  candidates.push({name:canonical,category:categoryName,jdQuote:quote,priority:matchType==='related'||priority==='medium'?'medium':'high',matchType,relevance:clean(relevance),evidenceStatus:mentioned?'mentioned_elsewhere':'not_evidenced'});
  };
  // The explicit scan runs even when the model returns no recommendations.
  // Prefer the model's ranked, verbatim JD requirement evidence for known skills.
- for(const row of (Array.isArray(modelRows)?modelRows:[]).slice(0,32)){
-  if(row&&typeof row==='object')add(row.name,row.category,row.jdQuote,row.priority);
- }
+ const model=(Array.isArray(modelRows)?modelRows:[]).slice(0,32);
+ for(const row of model){if(row&&typeof row==='object'&&row.matchType!=='related')add(row.name,row.category,row.jdQuote,row.priority);}
  for(const [name,category,variants] of TERMS){
   const quote=variants.map(v=>findPhrase(jd,v)).find(Boolean);
   if(quote)add(name,category,quote,'high');
  }
- return candidates.sort((a,b)=>(b.priority==='high')-(a.priority==='high')||(b.evidenceStatus==='mentioned_elsewhere')-(a.evidenceStatus==='mentioned_elsewhere')).slice(0,24).map((s,i)=>({
+ // Optional role-related skills are suggestions to consider, never presented
+ // as requirements. A narrow local fallback handles common LLM application roles.
+ for(const row of model){if(row?.matchType==='related')add(row.name,row.category,row.jdQuote,'medium','related',row.relevance);}
+ const llmContext=['Large Language Models','LLMs','LLM','AI assistants','AI automation platforms'].map(v=>findPhrase(jd,v)).find(Boolean);
+ if(llmContext){
+  for(const [name,category,relevance] of [
+   ['Prompt Engineering','Artificial Intelligence','Useful for designing and evaluating LLM prompts.'],
+   ['Generative AI','Artificial Intelligence','Relevant to LLM-powered product development.'],
+   ['RAG','Artificial Intelligence','Useful for grounding AI assistants in external knowledge.'],
+   ['LangChain','AI Frameworks','One possible framework for building LLM applications.'],
+   ['LangGraph','AI Frameworks','One possible framework for orchestrating AI workflows.'],
+   ['Agentic AI','Artificial Intelligence','Relevant to assistant and automation workflows.']
+  ])add(name,category,llmContext,'medium','related',relevance);
+ }
+ const rank=(a,b)=>(b.priority==='high')-(a.priority==='high')||(b.evidenceStatus==='mentioned_elsewhere')-(a.evidenceStatus==='mentioned_elsewhere');
+ return [...candidates.filter(p=>p.matchType==='explicit').sort(rank).slice(0,24),...candidates.filter(p=>p.matchType==='related').sort(rank).slice(0,8)].map((s,i)=>({
   id:'SUG'+(i+1),kind:'skillAdd',sectionKey:'skills',sectionTitle:'JD skill suggestions',category:s.category,source:'',original:'',action:'add',
-  options:[{text:s.name,requiresConfirmation:true,reason:s.evidenceStatus==='mentioned_elsewhere'?'This term appears in other resume content; confirm your actual proficiency.':'The job requests this skill. Add it only if you have learned or used it.'}],
-  reason:s.evidenceStatus==='mentioned_elsewhere'?'Mentioned elsewhere in your resume but not listed as a skill.':'Requested by the job, but not established in the supplied resume.',
-  jdQuote:s.jdQuote,priority:s.priority,qualityStatus:'needs_confirmation',evidenceStatus:s.evidenceStatus
+  options:[{text:s.name,requiresConfirmation:true,reason:s.matchType==='related'?s.relevance:s.evidenceStatus==='mentioned_elsewhere'?'This term appears in other resume content; confirm your actual proficiency.':'The job requests this skill. Add it only if you have learned or used it.'}],
+  reason:s.matchType==='related'?'Related to this role; not an explicit job requirement.':s.evidenceStatus==='mentioned_elsewhere'?'Mentioned elsewhere in your resume but not listed as a skill.':'Requested by the job, but not established in the supplied resume.',
+  jdQuote:s.jdQuote,priority:s.priority,qualityStatus:'needs_confirmation',evidenceStatus:s.evidenceStatus,matchType:s.matchType
  }));
 }
 module.exports={buildSkillGaps,gapSkillKey,existingSkillNames,alreadyListed};

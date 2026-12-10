@@ -1,5 +1,6 @@
 // Immutable review session: source indexes are stable even after accepted removals.
 // Never search a different entry or silently apply against manually edited content.
+import {alreadyListed,existingSkillNames} from './skillGapIdentity.js';
 const clean = v => typeof v === 'string' ? v.trim() : '';
 const read = v => typeof v === 'string' ? clean(v) : ['text','description','content','name'].map(k=>clean(v?.[k])).find(Boolean)||'';
 const legacyRead = v => read(v).replace(/^\s*[•*-]\s*/, '');
@@ -43,7 +44,7 @@ export function applyReviewSelection(data,session,op) {
   const key=op.kind==='skill'||op.kind==='skillAdd'?'skills':op.sectionKey;
   if (!safeKey(key)) return fail('This section cannot be modified by AI.');
   const base=session.base, history=session.history;
-  if (!sectionIsVisible(base,key)||!sectionIsVisible(data,key)) return fail('This section is not visible in the current resume. Run a new review.');
+  if (op.kind!=='skillAdd'&&(!sectionIsVisible(base,key)||!sectionIsVisible(data,key))) return fail('This section is not visible in the current resume. Run a new review.');
   const prior=history.filter(h=>h.key===key);
   const before=prior.length?prior[prior.length-1].after:base[key];
   if (!eq(data[key],before)||titleType(base,key)!==titleType(data,key)) return fail('This section was edited after review. Run a new review to protect your changes.');
@@ -99,7 +100,8 @@ export function applyReviewSelection(data,session,op) {
   } else if (op.kind==='skill'||op.kind==='skillAdd') {
     const rows=list(before);
     if (op.kind==='skillAdd') {
-      if (allSkillNames(rows).some(n=>skillKey(n)===skillKey(value))) return fail('That skill is already present.');
+      if(value.length>80||/[\r\n<>\[\]]/.test(value))return fail('Enter a single concise skill name.');
+      if(alreadyListed(value,existingSkillNames(rows)))return fail('That skill is already present.');
       const category=clean(op.category)||'Relevant skills';
       const i=rows.findIndex(c=>typeof c==='object'&&clean(c?.category).toLowerCase()===category.toLowerCase());
       const item={id:op.newId,name:value};
@@ -131,7 +133,12 @@ export function applyReviewSelection(data,session,op) {
     after=rows;
   } else return fail('Unknown recommendation.');
   if (eq(after,before)) return fail('No change is needed.');
-  return {ok:true,data:{...data,[key]:after},session:{...session,dismissed:(session.dismissed||[]).filter(id=>id!==op.id),history:[...history,{id:op.id,key,before,after,meta}]}};
+  const next={...data,[key]:after};
+  if(op.kind==='skillAdd'&&Array.isArray(data.sections)&&!data.sections.some(s=>s.key==='skills')){
+    if(!eq(data.sections,base.sections))return fail('The resume sections changed after review. Run a new review.');
+    meta.sectionsBefore=data.sections;meta.sectionsAfter=[...data.sections,{key:'skills',title:'Skills',isCustom:false}];next.sections=meta.sectionsAfter;
+  }
+  return {ok:true,data:next,session:{...session,dismissed:(session.dismissed||[]).filter(id=>id!==op.id),history:[...history,{id:op.id,key,before,after,meta}]}};
 }
 
 export function undoReviewSelection(data,session) {
@@ -139,6 +146,7 @@ export function undoReviewSelection(data,session) {
   if (!last) return fail('Nothing to undo.');
   if (!eq(data[last.key],last.after)) return fail('The section was edited after applying. Undo manually to preserve those edits.');
   const next={...data};
+  if(last.meta?.sectionsAfter){if(!eq(data.sections,last.meta.sectionsAfter))return fail('The resume sections changed after applying. Undo manually.');next.sections=last.meta.sectionsBefore;}
   if (last.before===undefined) delete next[last.key];else next[last.key]=last.before;
   return {ok:true,data:next,session:{...session,history:session.history.slice(0,-1)}};
 }

@@ -16,7 +16,7 @@ const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const id='01234567890123456789abcd';
 const user={_id:'01234567890123456789abce',username:'Sample Student',email:'sample@example.invalid',token:'fictional-local-test-token'};
 const resume={_id:id,title:'Sample resume',templateName:'jakes-resume',isPublic:false,updatedAt:'2026-12-07T12:00:00Z',resumeData:{summary:'Developer',personalInfo:{firstName:'Sample',lastName:'Student'},experience:[{company:'Sample employer',description:['Built APIs']}],sections:[{key:'summary',title:'Professional Summary',isCustom:false},{key:'experience',title:'Experience',isCustom:false}]}};
-const review={success:true,reviewVersion:3,reviewedPointCount:2,changedPointCount:2,items:[{id:'P1',kind:'text',sectionKey:'summary',sectionTitle:'Professional Summary',source:'Developer',original:'Developer',action:'modify',options:[{text:'Software developer',reason:'Clarifies role'},{text:'Backend developer',reason:'Focuses role'}],reason:'Clarifies role',priority:'high',qualityStatus:'verified'},{id:'P2',kind:'bullet',sectionKey:'experience',sectionTitle:'Experience',itemIndex:0,bulletIndex:0,original:'Built APIs',source:'Built APIs',action:'modify',options:[{text:'Built APIs serving [actual number of users] users',reason:'How many users were served?',requiresConfirmation:true}],reason:'Potential measurable impact',priority:'medium',qualityStatus:'needs_confirmation'}]};
+const review={success:true,reviewVersion:3,reviewedPointCount:2,changedPointCount:3,skillSuggestionCount:1,jobContextStatus:'analyzed',jobContext:{company:'',role:'Backend developer internship',domain:'Backend development',domainQuote:'developing REST APIs',seniority:'Internship',seniorityQuote:'internship',priorities:[{name:'API development',kind:'requirement',jdQuote:'developing REST APIs',evidenceIds:['P2'],gap:'Confirm REST API experience.'},{name:'Java development',kind:'requirement',jdQuote:'Java applications',evidenceIds:[],gap:'Java not listed.'}]},items:[{id:'P1',kind:'text',sectionKey:'summary',sectionTitle:'Professional Summary',source:'Developer',original:'Developer',action:'modify',options:[{text:'Software developer',reason:'Clarifies role'},{text:'Backend developer',reason:'Focuses role'}],reason:'Clarifies role',priority:'high',qualityStatus:'verified'},{id:'P2',kind:'bullet',sectionKey:'experience',sectionTitle:'Experience',itemIndex:0,bulletIndex:0,original:'Built APIs',source:'Built APIs',action:'modify',options:[{text:'Built APIs serving [actual number of users] users',reason:'How many users were served?',requiresConfirmation:true}],reason:'Potential measurable impact',priority:'medium',qualityStatus:'needs_confirmation'},{id:'SUG1',kind:'skillAdd',sectionKey:'skills',sectionTitle:'JD skill suggestions',category:'Programming',source:'',original:'',action:'add',options:[{text:'Java',requiresConfirmation:true,reason:'Add if you have practical knowledge'}],reason:'Requested by the job, but not established in the supplied resume.',jdQuote:'Java applications',priority:'high',qualityStatus:'needs_confirmation',evidenceStatus:'not_evidenced',matchType:'explicit'}]};
 const checkWidth=async page=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'document overflows viewport');
 async function mobileJourney(engine,ua,width){
  const browser=await engine.launch({headless:true});
@@ -83,6 +83,20 @@ async function mobileJourney(engine,ua,width){
   await page.getByLabel('Target job description').fill('Backend developer internship requiring experience developing REST APIs and Java applications.');
   await page.getByLabel('Target job description').press('Tab');
   await page.getByRole('button',{name:'Tailor for this job',exact:true}).tap();
+  await page.getByRole('heading',{name:'Target job analysis',exact:true}).waitFor();
+  await page.getByText('Backend developer internship',{exact:true}).waitFor();
+  await page.getByText('What this employer is looking for',{exact:true}).click();
+  await page.getByText('Check: Java not listed.',{exact:true}).waitFor();
+  await page.getByText('What this employer is looking for',{exact:true}).click();
+  await page.getByText('1 job-specific skill suggestions',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'JD skills 1',exact:true}).click();
+  const skillCard=page.locator('article').filter({hasText:'Requested by the job'});
+  const addSkill=skillCard.getByRole('button',{name:'Add skill',exact:true});
+  await addSkill.waitFor();assert.equal(await addSkill.isEnabled(),false);
+  await skillCard.getByRole('checkbox',{name:'I have this skill and can demonstrate it.'}).check();
+  assert.equal(await addSkill.isEnabled(),true);
+  await addSkill.click();
+  await page.getByRole('button',{name:'Pending 2',exact:true}).click();
   const summaryCard=page.locator('article').filter({hasText:'Clarifies role'});
   await summaryCard.getByRole('button',{name:'Replace with option 1',exact:true}).waitFor();
   await summaryCard.getByRole('radio').nth(1).check();
@@ -113,6 +127,8 @@ async function mobileJourney(engine,ua,width){
   // Autosave is debounced. Assert the applied option reached the mock database.
   for(let i=0;i<40&&(current.resumeData.summary!=='Backend developer'||current.resumeData.experience?.[0]?.description?.[0]!=='Built APIs serving 40 users');i++)await delay(100);
   assert.equal(current.resumeData.summary,'Backend developer');
+  assert.ok(current.resumeData.sections.some(s=>s.key==='skills'));
+  assert.equal(current.resumeData.skills[0].items[0].name,'Java');
   assert.equal(current.resumeData.experience[0].description[0],'Built APIs serving 40 users');
   assert.equal(calls.create,1);assert.equal(calls.signup,2);assert.ok(calls.save>=1);
   for(let i=0;i<20&&!events.some(e=>e.event==='pdf_generate'&&e.outcome==='ok');i++)await delay(100);

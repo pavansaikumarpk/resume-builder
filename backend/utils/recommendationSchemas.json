@@ -69,12 +69,56 @@
           ],
           "additionalProperties": false
         }
+      },
+      "skillRequirements": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "category": {
+              "type": "string"
+            },
+            "jdQuote": {
+              "type": "string"
+            },
+            "priority": {
+              "type": "string",
+              "enum": [
+                "high",
+                "medium"
+              ]
+            },
+            "matchType": {
+              "type": "string",
+              "enum": [
+                "explicit",
+                "related"
+              ]
+            },
+            "relevance": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "category",
+            "jdQuote",
+            "priority",
+            "matchType",
+            "relevance"
+          ],
+          "additionalProperties": false
+        }
       }
     },
     "required": [
       "keptIds",
       "decisions",
-      "impactIdeas"
+      "impactIdeas",
+      "skillRequirements"
     ],
     "additionalProperties": false
   },

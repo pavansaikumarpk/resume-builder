@@ -362,10 +362,14 @@ test('compact Groq review keeps complete coverage, rejects invented metrics and 
   assert.equal(config.maxRedirects,0);
   assert.ok(!body.messages[1].content.includes('private@example.invalid'));
   let result;
-  if(payload.points){
+  if(body.response_format.json_schema.name==='job_context'){
+   result={company:'',role:'',domain:'Backend services',domainQuote:'backend services',seniority:'',seniorityQuote:'',priorities:[{name:'Python API development',kind:'responsibility',jdQuote:'Develop Python APIs',evidenceIds:['P2'],gap:''}]};
+  }else if(payload.points){
+   assert.equal(payload.jobContext.priorities[0].name,'Python API development');
    const p=payload.points.find(x=>x.kind==='bullet');
    result={keptIds:payload.points.filter(x=>x.id!==p.id).map(x=>x.id),decisions:[{id:p.id,action:'modify',options:['Developed Python APIs for 900 users','Developed Python APIs supporting 20 users'],reason:'Clarifies API development',jdQuote:'Develop Python APIs'}]};
   }else{
+   assert.equal(payload.jobContext.priorities[0].name,'Python API development');
    assert.equal(payload.proposals.length,1);assert.ok(!JSON.stringify(payload).includes('900 users'));
    result={verdicts:payload.proposals.map(p=>({id:p.id,approved:true,impact:'high',reason:'Source-backed wording'}))};
   }
@@ -377,5 +381,5 @@ test('compact Groq review keeps complete coverage, rejects invented metrics and 
   assert.equal(a.read().payload.reviewedPointCount,2);
   assert.equal(a.read().payload.items.find(p=>p.kind==='bullet').options[0].text,'Developed Python APIs supporting 20 users');
  });
- assert.deepEqual(calls,['openai/gpt-oss-120b','openai/gpt-oss-20b']);
+ assert.deepEqual(calls,['openai/gpt-oss-20b','openai/gpt-oss-120b','openai/gpt-oss-20b']);
 });

@@ -551,7 +551,8 @@ const magicTailor = async (req, res) => {
   }
   try {
     if(req.body.mode==='recommendations'||req.body.mode==='draft'){
-      if(!validateResumeObject(resumeData)||JSON.stringify(resumeData).length>180000)throw Object.assign(Error('Invalid resume data'),{status:400});
+      if(!validateResumeObject(resumeData))return res.status(400).json({success:false,code:'INVALID_RESUME_STRUCTURE',error:'The resume contains an unsupported field or section structure. Your resume is unchanged.'});
+      if(JSON.stringify(resumeData).length>180000)return res.status(400).json({success:false,code:'RESUME_TOO_LARGE',error:'The resume exceeds the 180,000-character review limit. Your resume is unchanged.'});
       const review=req.body.mode==='recommendations'?createRecommendations:createCompatibilityDraft;
       const result=await reviewCache.run(req.user?._id,req.body.mode,resumeData,jobDescription.trim(),async()=>{
         const signal=AbortSignal.timeout(70000),providerState={};
@@ -649,10 +650,16 @@ const magicTailor = async (req, res) => {
     if(req.body?.mode==='recommendations'){
       const upstream=error.response?.status;
       const status=!upstream&&error.status===400?400:!upstream&&error.status===503?503:upstream===429?429:['ECONNABORTED','ETIMEDOUT','ERR_CANCELED'].includes(error.code)?504:502;
-      const message=status===400?'Check your resume and job description.':status===429?'AI provider rate limit reached. Try again in a minute.':status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase||isStructuredProviderFailure(error)||error.code==='AI_OUTPUT_SCHEMA_INVALID'?'The AI could not generate a complete, validated review. Please retry.':'The AI provider could not complete the review. Please retry.';
+      const inputErrors={
+        REVIEW_EMPTY:'Add a summary, experience, project or skill before tailoring.',
+        REVIEW_POINT_LIMIT:'This resume exceeds 96 review points. Each skill and bullet counts separately.',
+        REVIEW_EVIDENCE_LIMIT:'The review text exceeds the 45,000-character evidence limit. Shorten long sections and retry.'
+      };
+      const inputCode=status===400&&Object.hasOwn(inputErrors,error.code)?error.code:null;
+      const message=status===400?(inputErrors[inputCode]||'The resume could not be validated for tailoring.'):status===429?'AI provider rate limit reached. Try again in a minute.':status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase||isStructuredProviderFailure(error)||error.code==='AI_OUTPUT_SCHEMA_INVALID'?'The AI could not generate a complete, validated review. Please retry.':'The AI provider could not complete the review. Please retry.';
       const retryAfter=Number(error.response?.headers?.['retry-after']);
       if(status===429&&Number.isFinite(retryAfter)&&retryAfter>0)res.set('Retry-After',String(Math.min(3600,Math.ceil(retryAfter))));
-      return res.status(status).json({success:false,error:message+' Your resume is unchanged.'});
+      return res.status(status).json({success:false,...(inputCode?{code:inputCode}:{}),error:message+' Your resume is unchanged.'});
     }
     return res.status(!error.response&&error.status===400?400:500).json({
       success: false,

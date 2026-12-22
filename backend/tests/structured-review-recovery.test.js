@@ -111,3 +111,20 @@ test('successful JSON recovery is reused only within a single multi-batch review
  assert.equal(answer.payload.reviewedPointCount,47);
  assert.deepEqual(calls,['json_schema','json_schema','json_object','json_object','json_object']);
 });
+
+for(const [code,input] of [
+ ['REVIEW_EMPTY',{summary:''}],
+ ['REVIEW_POINT_LIMIT',{skills:Array.from({length:97},(_,i)=>'Skill '+i)}],
+ ['REVIEW_EVIDENCE_LIMIT',{summary:'a'.repeat(46000)}],
+ ['INVALID_RESUME_STRUCTURE',{'x.y':'invalid'}],
+ ['RESUME_TOO_LARGE',{summary:'a'.repeat(90000),importedText:'b'.repeat(92000)}]
+]){
+ test('reports '+code+' locally without sending a provider request',async t=>{
+  let called=false;
+  const r=await run(t,async()=>{called=true;throw Error('Unexpected request');},input);
+  assert.equal(called,false);
+  assert.equal(r.status,400);
+  assert.equal(r.payload.code,code);
+  assert.doesNotMatch(r.payload.error,/Check your resume and job description/i);
+ });
+}

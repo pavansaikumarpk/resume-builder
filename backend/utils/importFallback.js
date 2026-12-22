@@ -8,7 +8,7 @@ const key=value=>value.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
 const headings=new Map();
 for(const [section,aliases] of Object.entries({
  summary:['Summary','Professional Summary','Profile','About Me','Career Objective','Objective','Personal Statement'],
- experience:['Experience','Work Experience','Professional Experience','Employment','Employment History','Creative Experience','Internships','Relevant Experience'],
+ experience:['Experience','Work Experience','Professional Experience','Employment','Employment History','Creative Experience','Creative & Content Experience','Creative Content Experience','Internships','Relevant Experience'],
  projects:['Projects','Personal Projects','Academic Projects','Selected Projects','Selected Creative Projects','Creative Projects','Technical Projects','Portfolio Projects'],
  education:['Education','Academic Background','Academic Qualifications','Qualifications'],
  skills:['Skills','Technical Skills','Core Skills','Key Skills','Competencies','Skills and Tools','Skills & Tools'],
@@ -39,7 +39,10 @@ function parseHeader(resume,lines){
   const phone=remaining.match(contactPhone)?.[0];
   if(phone&&!p.phone&&phone.replace(/\D/g,'').length>=9&&phone.replace(/\D/g,'').length<=15){p.phone=phone;p.phone=p.phone.trim();remaining=remaining.replace(phone,'');}
   remaining=remaining.replace(/^[\s|;,]+|[\s|;,]+$/g,'');
-  if(remaining)leftovers.push(remaining);
+  // A comma-separated place on the same line as an explicit contact value
+  // is recognizable without guessing a location from the candidate's history.
+  if(!p.location&&remaining!==original&&/^[\p{L}\p{M} .'-]+,\s*[\p{L}\p{M} .'-]+$/u.test(remaining))p.location=remaining;
+  else if(remaining)leftovers.push(remaining);
  }
  addCustom(resume,'Additional Information',leftovers);
 }

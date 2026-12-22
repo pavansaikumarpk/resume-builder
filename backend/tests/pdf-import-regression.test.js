@@ -56,8 +56,8 @@ test('positioned adjacent glyph fragments stay joined but a word gap adds a spac
 });
 test('local parser preserves factual content when multiple experience headers use different font',()=>{
  const texts=[
-  ['Example Student','head'],['example@example.com','body'],
-  ['Creative Experience','head'],['Independent Filmmaker','head'],['- Wrote five scripts.','body'],
+  ['Example Student','head'],['Example City, Country | example@example.com','body'],
+  ['Creative & Content Experience','head'],['Independent Filmmaker','head'],['- Wrote five scripts.','body'],
   ['Social Media Lead','head'],['- Produced event videos.','body'],
   ['Selected Creative Projects','head'],['Short Film','head'],['- Created a short film.','body'],
   ['Skills','head'],['Narrative Craft: Screenwriting, Dialogue Writing','body'],
@@ -67,6 +67,7 @@ test('local parser preserves factual content when multiple experience headers us
  const resume=structureFromSource(lines);
  assert.equal(matchesSchema(resume),true);
  assert.equal(sourceGrounded(resume,lines),true);
+ assert.equal(resume.personalInfo.location,'Example City, Country');
  assert.equal(resume.experience.length,2);
  assert.equal(resume.experience[1].position,'Social Media Lead');
  assert.deepEqual(resume.projects[0].description,['Created a short film.']);

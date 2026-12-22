@@ -1,3 +1,4 @@
+const {isStructuredProviderFailure}=require('./providerErrors');
 // Job interpretation is separate from resume editing. Evidence is restricted to
 // the submitted posting and source-addressed resume points; no company lookup.
 const text=v=>typeof v==='string'?v.trim().normalize('NFKC').replace(/\s+/g,' '):'';
@@ -30,9 +31,13 @@ async function analyzeJobContext(jd,points,call){
    const raw=await call(system,{jobDescription:jd,candidatePoints:points.filter(p=>p.source).map(({id,kind,source,role,sectionTitle})=>({id,kind,source,role,sectionTitle})),repair:attempt?'Use exact posting excerpts and real candidate point IDs.':undefined},1800,{jsonSchema:schema,schemaName:'job_context',preferBackup:true,reasoningEffort:'medium'});
    return normalizeJobContext(raw,jd,points);
   }catch(e){
+   // Job context is an optional planning aid, not the review itself.
+   // If both strict models and compatibility JSON fail, proceed using the full JD.
+   if(isStructuredProviderFailure(e)||e.code==='AI_OUTPUT_SCHEMA_INVALID')return null;
    if(e.response||e.status||['ERR_CANCELED','ECONNABORTED','ETIMEDOUT'].includes(e.code))throw e;
    if(attempt)return null; // UI explicitly labels the missing interpretation.
   }
  }
 }
 module.exports={analyzeJobContext,normalizeJobContext,schema};
+

@@ -66,7 +66,10 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false,includ
  const evidence=[...context.map(p=>p.source),...facts,...extras.map(p=>p.source)].join('\n');
  if(JSON.stringify({context,facts,extras}).length>45000)throw Object.assign(Error('Resume evidence exceeds review limit'),{status:400});
  const jobContext=includeJobContext?await analyzeJobContext(jd,context,call):null;
- const batchSize=all.length<=36&&JSON.stringify(all.map(compact)).length<=13000?36:18;
+ // Keep evidence and skills together for normal resumes, including imported
+ // creative resumes with many skills. Large inputs remain bounded.
+ const compactSize=JSON.stringify(all.map(compact)).length;
+ const batchSize=compactSize<=13000?36:18;
  const batches=await limited(chunks(all,batchSize),batch=>{
   const ids=new Set(batch.map(p=>p.id));
   const otherEvidence=context.filter(p=>!ids.has(p.id));
@@ -150,3 +153,4 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false,includ
  return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items,skillSuggestionCount:skillSuggestions.length,...(includeJobContext?{jobContext,jobContextStatus:jobContext?'analyzed':'unavailable'}:{}),changedPointCount:items.filter(p=>p.action!=='keep').length};
 }
 module.exports={createRecommendations};
+

@@ -4,6 +4,7 @@ const {createRecommendations}=require('../utils/recommendations');
 const {reviewCache}=require('../utils/reviewCache');
 const {schema:skillGroupingSchema,inventorySkills,regroupSkills}=require('../utils/skillGrouping');
 const {validateResumeObject}=require('../utils/resumeSafety');
+const {isStructuredProviderFailure,matchesStructuredSchema}=require('../utils/providerErrors');
 const {Agent}=require('node:https');
 const groqAgent=new Agent({keepAlive:true,maxSockets:12,maxFreeSockets:4,timeout:30000});
 
@@ -41,49 +42,64 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
   const { apiKey, baseUrl, models:configuredModels } = getAIConfig();
   const models=options.preferBackup?[...configuredModels].reverse():configuredModels;
   let lastError;
+  const structuredFailures=new Set();
+
+  const requestModel=async(modelName,compatibility=false)=>{
+    const schema=options.jsonSchema;
+    const response=await axios.post(baseUrl,{
+      model:modelName,
+      messages:[
+        {role:"system",content:compatibility?systemInstruction+"\nReturn one JSON object conforming exactly to this JSON Schema, including every required field and no unknown properties: "+JSON.stringify(schema):systemInstruction},
+        {role:"user",content:prompt}
+      ],
+      temperature:options.temperature??0.4,
+      response_format:schema&&!compatibility?{
+        type:"json_schema",
+        json_schema:{name:options.schemaName||"resume_bullet_review",strict:true,schema}
+      }:(options.jsonMode!==false||compatibility?{type:"json_object"}:undefined),
+      ...(modelName.startsWith("openai/gpt-oss-")?{include_reasoning:false,reasoning_effort:options.reasoningEffort||"medium"}:{}),
+      max_completion_tokens:options.maxTokens||4096
+    },{
+      headers:{Authorization:`Bearer ${apiKey}`,"Content-Type":"application/json"},
+      timeout:25000,httpsAgent:groqAgent,maxRedirects:0,maxContentLength:512*1024,
+      ...(options.signal?{signal:options.signal}:{})
+    });
+    const choice=response?.data?.choices?.[0];
+    const content=choice?.message?.content;
+    if(choice?.finish_reason==='length'||typeof content!=='string'||!content.trim())throw Error('Groq returned an incomplete AI response.');
+    if(compatibility&&!matchesStructuredSchema(extractCleanJSON(content),schema)){
+      throw Object.assign(Error('Provider JSON did not match the required response schema.'),{code:'AI_OUTPUT_SCHEMA_INVALID'});
+    }
+    return content;
+  };
+
+  // After a successful compatibility recovery, avoid paying for the same
+  // strict-format rejection on every subsequent phase of this one review.
+  // This state is never shared across users or independent requests.
+  if(options.jsonSchema&&options.providerState?.useCompatibility){
+    for(const modelName of models){
+      try{return await requestModel(modelName,true);}
+      catch(error){
+        lastError=error;
+        if(options.signal?.aborted)throw error;
+        if(!isStructuredProviderFailure(error)&&!isRetryableGroqError(error))throw error;
+      }
+    }
+    throw lastError||Error('Provider compatibility review failed.');
+  }
 
   for (const modelName of models) {
     for (let attempt = 0; attempt <= retries; attempt += 1) {
       try {
-        const response = await axios.post(baseUrl, {
-          model: modelName,
-          messages: [
-            { role: "system", content: systemInstruction },
-            { role: "user", content: prompt }
-          ],
-          temperature: options.temperature ?? 0.4,
-          response_format: options.jsonSchema
-            ? {
-                type: "json_schema",
-                json_schema: {
-                  name: options.schemaName || "resume_bullet_review",
-                  strict: true,
-                  schema: options.jsonSchema
-                }
-              }
-            : (options.jsonMode !== false ? { type: "json_object" } : undefined),
-          ...(modelName.startsWith("openai/gpt-oss-") ? { include_reasoning: false, reasoning_effort: options.reasoningEffort || "medium" } : {}),
-          max_completion_tokens: options.maxTokens || 4096
-        }, {
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json"
-          },
-          timeout: 25000,
-          httpsAgent: groqAgent,
-          maxRedirects: 0,
-          maxContentLength: 512*1024,
-          ...(options.signal ? {signal:options.signal} : {})
-        });
-
-        const responseContent = response?.data?.choices?.[0]?.message?.content;
-        if (typeof responseContent !== 'string' || !responseContent.trim()) {
-          throw new Error("Groq returned an empty AI response.");
-        }
-        return responseContent;
+        return await requestModel(modelName);
       } catch (error) {
         lastError = error;
         if (options.signal?.aborted) throw error;
+        if(options.jsonSchema&&isStructuredProviderFailure(error)){
+          structuredFailures.add(modelName);
+          console.warn('Groq structured response rejected; trying the alternate model.',{model:modelName,schema:options.schemaName});
+          break;
+        }
         if (!isRetryableGroqError(error)) {
           if (error.response) {
             const status = error.response.status;
@@ -111,6 +127,16 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
         await new Promise((resolve) => setTimeout(resolve, 1000 * Math.pow(2, attempt)));
       }
     }
+  }
+
+  // Only use compatibility mode when both strict model requests failed for
+  // structured generation specifically. Never retry auth, quota or invalid inputs.
+  if(options.jsonSchema&&structuredFailures.size===models.length&&!options.signal?.aborted){
+    try{
+      const result=await requestModel(models.at(-1),true);
+      if(options.providerState)options.providerState.useCompatibility=true;
+      return result;
+    }catch(error){lastError=error;}
   }
 
   if (lastError?.response) {
@@ -525,12 +551,13 @@ const magicTailor = async (req, res) => {
   }
   try {
     if(req.body.mode==='recommendations'||req.body.mode==='draft'){
-      if(!validateResumeObject(resumeData)||JSON.stringify(resumeData).length>180000)throw Object.assign(Error('Invalid resume data'),{status:400});
+      if(!validateResumeObject(resumeData))return res.status(400).json({success:false,code:'INVALID_RESUME_STRUCTURE',error:'The resume contains an unsupported field or section structure. Your resume is unchanged.'});
+      if(JSON.stringify(resumeData).length>180000)return res.status(400).json({success:false,code:'RESUME_TOO_LARGE',error:'The resume exceeds the 180,000-character review limit. Your resume is unchanged.'});
       const review=req.body.mode==='recommendations'?createRecommendations:createCompatibilityDraft;
       const result=await reviewCache.run(req.user?._id,req.body.mode,resumeData,jobDescription.trim(),async()=>{
-        const signal=AbortSignal.timeout(70000);
+        const signal=AbortSignal.timeout(70000),providerState={};
         return review(resumeData,jobDescription.trim(),async(system,payload,maxTokens,providerOptions={})=>{
-          const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,...providerOptions},0);
+          const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,providerState,...providerOptions},0);
           return extractCleanJSON(raw);
         },{includeSkillGaps:req.body.mode==='recommendations',includeJobContext:req.body.mode==='recommendations'});
       });
@@ -622,15 +649,21 @@ const magicTailor = async (req, res) => {
     });
     if(req.body?.mode==='recommendations'){
       const upstream=error.response?.status;
-      const status=error.status===400?400:error.status===503?503:upstream===429?429:['ECONNABORTED','ETIMEDOUT','ERR_CANCELED'].includes(error.code)?504:502;
-      const message=status===400?'Check your resume and job description.':status===429?'AI provider rate limit reached. Try again in a minute.':status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase?'The AI returned an incomplete review. Please retry.':'The AI provider could not complete the review. Please retry.';
+      const status=!upstream&&error.status===400?400:!upstream&&error.status===503?503:upstream===429?429:['ECONNABORTED','ETIMEDOUT','ERR_CANCELED'].includes(error.code)?504:502;
+      const inputErrors={
+        REVIEW_EMPTY:'Add a summary, experience, project or skill before tailoring.',
+        REVIEW_POINT_LIMIT:'This resume exceeds 96 review points. Each skill and bullet counts separately.',
+        REVIEW_EVIDENCE_LIMIT:'The review text exceeds the 45,000-character evidence limit. Shorten long sections and retry.'
+      };
+      const inputCode=status===400&&Object.hasOwn(inputErrors,error.code)?error.code:null;
+      const message=status===400?(inputErrors[inputCode]||'The resume could not be validated for tailoring.'):status===429?'AI provider rate limit reached. Try again in a minute.':status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase||isStructuredProviderFailure(error)||error.code==='AI_OUTPUT_SCHEMA_INVALID'?'The AI could not generate a complete, validated review. Please retry.':'The AI provider could not complete the review. Please retry.';
       const retryAfter=Number(error.response?.headers?.['retry-after']);
       if(status===429&&Number.isFinite(retryAfter)&&retryAfter>0)res.set('Retry-After',String(Math.min(3600,Math.ceil(retryAfter))));
-      return res.status(status).json({success:false,error:message+' Your resume is unchanged.'});
+      return res.status(status).json({success:false,...(inputCode?{code:inputCode}:{}),error:message+' Your resume is unchanged.'});
     }
-    return res.status(error.status===400?400:500).json({
+    return res.status(!error.response&&error.status===400?400:500).json({
       success: false,
-      error: error.status===400?"Check your resume content and job description. Your original is unchanged.":"The full resume review could not be completed. Please retry. No resume content was changed."
+      error: !error.response&&error.status===400?"Check your resume content and job description. Your original is unchanged.":"The full resume review could not be completed. Please retry. No resume content was changed."
     });
   }
 };

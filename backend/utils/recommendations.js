@@ -60,13 +60,17 @@ function extraCandidates(data,points,groups){
 async function createRecommendations(data,jd,call,{includeSkillGaps=false,includeJobContext=false}={}){
  if(!validateResumeObject(data)||typeof jd!=='string'||jd.trim().length<20||jd.length>30000||JSON.stringify(data).length>180000)throw Object.assign(Error('Invalid resume or job description'),{status:400});
  const {points,groups,facts}=inventory(data);
- if(!points.length||points.length>96||!points.some(p=>p.source)&&!facts.length)throw Object.assign(Error('Add resume content or shorten your resume'),{status:400});
+ if(points.length>96)throw Object.assign(Error('Too many review points'),{status:400,code:'REVIEW_POINT_LIMIT'});
+ if(!points.length||!points.some(p=>p.source)&&!facts.length)throw Object.assign(Error('Add resume content'),{status:400,code:'REVIEW_EMPTY'});
  const extras=extraCandidates(data,points,groups),all=[...points,...extras];
  const context=points.filter(p=>p.source).map(compact);
  const evidence=[...context.map(p=>p.source),...facts,...extras.map(p=>p.source)].join('\n');
- if(JSON.stringify({context,facts,extras}).length>45000)throw Object.assign(Error('Resume evidence exceeds review limit'),{status:400});
+ if(JSON.stringify({context,facts,extras}).length>45000)throw Object.assign(Error('Resume evidence exceeds review limit'),{status:400,code:'REVIEW_EVIDENCE_LIMIT'});
  const jobContext=includeJobContext?await analyzeJobContext(jd,context,call):null;
- const batchSize=all.length<=36&&JSON.stringify(all.map(compact)).length<=13000?36:18;
+ // Keep evidence and skills together for normal resumes, including imported
+ // creative resumes with many skills. Large inputs remain bounded.
+ const compactSize=JSON.stringify(all.map(compact)).length;
+ const batchSize=compactSize<=13000?36:18;
  const batches=await limited(chunks(all,batchSize),batch=>{
   const ids=new Set(batch.map(p=>p.id));
   const otherEvidence=context.filter(p=>!ids.has(p.id));
@@ -150,3 +154,4 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false,includ
  return {success:true,reviewVersion:3,engine:'javascript',reviewedPointCount:points.length,items,skillSuggestionCount:skillSuggestions.length,...(includeJobContext?{jobContext,jobContextStatus:jobContext?'analyzed':'unavailable'}:{}),changedPointCount:items.filter(p=>p.action!=='keep').length};
 }
 module.exports={createRecommendations};
+

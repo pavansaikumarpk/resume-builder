@@ -5,51 +5,12 @@ const pythonAI = require('../utils/pythonAI');
 const {schema:importSchema,sourceGrounded,matchesSchema,completionBudget}=require('../utils/importQuality');
 const {Agent}=require('node:https');
 const groqAgent=new Agent({keepAlive:true,maxSockets:8,maxFreeSockets:2,timeout:30000});
-const PDFParserModule = require('pdf2json');
-const PDFParser = PDFParserModule.default || PDFParserModule;
+const {extractPdfLayout}=require('../utils/pdfImportLayout');
+const {structureFromSource}=require('../utils/importFallback');
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const MAX_EXTRACTED_CHARS = 100000;
 const AI_INPUT_CHARS = 45000;
-
-const decodePdfText = (value) => {
-  if (typeof value !== 'string') return '';
-  try { return decodeURIComponent(value.replace(/\+/g, '%20')); }
-  catch { return value; }
-};
-
-// Preserve positioned text runs and reconstruct page lines in visual order.
-const extractPdfLayout = (filePath) => new Promise((resolve, reject) => {
-  const parser = new PDFParser(null, 1);
-  parser.on('pdfParser_dataError', (error) => reject(error.parserError || error));
-  parser.on('pdfParser_dataReady', (pdfData) => {
-    try {
-      const output = [];
-      (pdfData?.Pages || []).forEach((page, pageIndex) => {
-        const fragments = [];
-        (page.Texts || []).forEach((text) => {
-          const value = (text.R || []).map((run) => decodePdfText(run.T)).join('').trim();
-          if (value) fragments.push({ x: Number(text.x) || 0, y: Number(text.y) || 0, value });
-        });
-        fragments.sort((a, b) => a.y - b.y || a.x - b.x);
-        const rows = [];
-        fragments.forEach((fragment) => {
-          let row = rows.find((candidate) => Math.abs(candidate.y - fragment.y) < 0.45);
-          if (!row) { row = { y: fragment.y, fragments: [] }; rows.push(row); }
-          row.fragments.push(fragment);
-        });
-        rows.sort((a, b) => a.y - b.y);
-        rows.forEach((row, rowIndex) => {
-          row.fragments.sort((a, b) => a.x - b.x);
-          const line = row.fragments.map((fragment) => fragment.value).join(' ').replace(/\s+/g, ' ').trim();
-          if (line) output.push({ page: pageIndex + 1, line: rowIndex + 1, text: line });
-        });
-      });
-      resolve(output);
-    } catch (error) { reject(error); }
-  });
-  parser.loadPDF(filePath);
-});
 
 const GROQ_IMPORT_URL='https://api.groq.com/openai/v1/chat/completions';
 const GROQ_IMPORT_MODELS=['openai/gpt-oss-20b','openai/gpt-oss-120b'];
@@ -125,7 +86,16 @@ const parseResumeWithAI = async (sourceLines, userId) => {
   }
   let parsed;
   if (pythonAI.enabled()) {
-    parsed = await pythonAI.invoke('import', { sourceLines }, userId);
+    const started=Date.now();
+    try {
+      parsed=await pythonAI.invoke('import', {sourceLines}, userId);
+      if(!matchesSchema(parsed)||!sourceGrounded(parsed,sourceLines))throw Error('Python import failed source validation');
+    }catch(error){
+      console.warn('[resume-import] Python structuring failed',{status:error.status||error.response?.status||null,code:error.code||null});
+      // Keep the complete import within the client's 120s timeout.
+      if(!process.env.GROQ_API_KEY||Date.now()-started>45000)throw error;
+      parsed=await parseWithGroq(sourceLines,fullText,buildStructuredPrompt());
+    }
   } else {
     parsed=await parseWithGroq(sourceLines,fullText,buildStructuredPrompt());
   }
@@ -208,20 +178,16 @@ const importResume = async (req, res) => {
       console.error('[resume-import] AI structuring unavailable; preserving extracted text', {
         requestId, code: aiError.code || null, error: 'AI structuring failed'
       });
-      const fallbackData = {
-        personalInfo: { firstName: '', lastName: '', email: '', phone: '', linkedin: '', github: '', location: '' },
-        summary: '', experience: [], education: [], projects: [], skills: [], certifications: [],
-        customSections: [{ title: 'Imported PDF text — review and organize', text: extractedText, items: [] }],
-        importedText: extractedText,
-        importSource: {
-          parser: 'pdf2json-layout-fallback', parsedAt: new Date().toISOString(),
-          sourceCharacters: extractedText.length, sourceLineCount: sourceLines.length,
-          unmatchedLineCount: sourceLines.length, structured: false, ocrUsed: false
-        }
+      const fallbackData=structureFromSource(sourceLines);
+      fallbackData.importedText=extractedText;
+      fallbackData.importSource={
+        parser:'pdfjs-layout+local',parsedAt:new Date().toISOString(),
+        sourceCharacters:extractedText.length,sourceLineCount:sourceLines.length,
+        unmatchedLineCount:null,structured:false,ocrUsed:false
       };
       return res.status(200).json({
-        resumeData: fallbackData, requestId,
-        warning: 'Automatic structuring was unavailable. Your extracted PDF text is preserved in an editable section, but it has not been mapped into resume fields. Review it before exporting.'
+        resumeData:fallbackData,requestId,
+        warning:'Imported using basic formatting because AI was unavailable. Review the editable sections and compare with the original PDF before exporting.'
       });
     }
     const resume = result.resume;
@@ -234,7 +200,7 @@ const importResume = async (req, res) => {
 
     resume.importedText = extractedText;
     resume.importSource = {
-      parser: 'pdf2json-layout+llm', parsedAt: new Date().toISOString(),
+      parser: 'pdfjs-layout+llm', parsedAt: new Date().toISOString(),
       sourceCharacters: extractedText.length, sourceLineCount: sourceLines.length,
       unmatchedLineCount: null, reconciliation: 'source-retained-for-review', structured: true, ocrUsed: false
     };
@@ -264,4 +230,5 @@ const importResume = async (req, res) => {
   }
 };
 
-module.exports = { importResume, parseWithGroq };
+module.exports = { importResume, parseWithGroq, parseResumeWithAI };
+

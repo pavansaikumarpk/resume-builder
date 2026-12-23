@@ -141,7 +141,32 @@ export function applyReviewSelection(data,session,op) {
   return {ok:true,data:next,session:{...session,dismissed:(session.dismissed||[]).filter(id=>id!==op.id),history:[...history,{id:op.id,key,before,after,meta}]}};
 }
 
+// Run against an immutable working copy. A failed item leaves the whole batch unchanged.
+export function applyReviewSkillBatch(data,session,ops,batchId) {
+  if(!Array.isArray(ops)||!ops.length||!batchId||ops.some(op=>op.kind!=='skillAdd'||op.action!=='add'))return fail('Select valid skills first.');
+  let next={ok:true,data,session};
+  for(const op of ops){
+    next=applyReviewSelection(next.data,next.session,op);
+    if(!next.ok)return next;
+  }
+  const start=session.history.length;
+  next.session={...next.session,history:next.session.history.map((h,i)=>i<start?h:{...h,batchId})};
+  return next;
+}
+
 export function undoReviewSelection(data,session) {
+  const last=session?.history?.at(-1);
+  if(!last)return fail('Nothing to undo.');
+  let next=undoSingleReviewSelection(data,session);
+  if(!next.ok||!last.batchId)return next;
+  while(next.session.history.at(-1)?.batchId===last.batchId){
+    next=undoSingleReviewSelection(next.data,next.session);
+    if(!next.ok)return next;
+  }
+  return next;
+}
+
+function undoSingleReviewSelection(data,session) {
   const last=session?.history?.at(-1);
   if (!last) return fail('Nothing to undo.');
   if (!eq(data[last.key],last.after)) return fail('The section was edited after applying. Undo manually to preserve those edits.');

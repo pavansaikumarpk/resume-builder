@@ -46,7 +46,7 @@ async function validated(call,system,payload,tokens,key,ids,check,repair){
   const raw=await call(system,{...payload,expectedIds:ids,repair:repair?instruction:undefined},tokens,{
    jsonSchema:schemas[key],schemaName:'recommendation_'+key,
    preferBackup:repair?key==='decisions':key==='verdicts',
-   reasoningEffort:!repair&&key==='decisions'&&payload.jobContext?'medium':'low'
+   reasoningEffort:!repair&&key==='decisions'&&payload.jobContext&&ids.length<=36?'medium':'low'
   });
   const rows=key==='decisions'?expandDraftRows(raw,ids):exactRows(raw?.[key],ids);
   if(check&&!Array.from(rows.values()).every(check))throw Error('Invalid review row');
@@ -87,13 +87,16 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false,includ
  // Keep evidence and skills together for normal resumes, including imported
  // creative resumes with many skills. Large inputs remain bounded.
  const compactSize=JSON.stringify(all.map(compact)).length;
- const batchSize=compactSize<=13000?36:18;
+ // A short list of unchanged skill IDs costs far less than a second
+ // copy of the full evidence, job posting and drafting instructions.
+ const skillHeavy=includeJobContext&&all.length<=48&&compactSize<=10000&&all.filter(p=>p.kind!=='skill').length<=14;
+ const batchSize=skillHeavy?48:compactSize<=13000?36:18;
  const batches=await reviewBatches(chunks(all,batchSize),(batch,repair)=>{
   const ids=new Set(batch.map(p=>p.id));
   const otherEvidence=context.filter(p=>!ids.has(p.id));
   const firstBatch=batch[0]?.id===all[0]?.id;
   const extractSkills=includeSkillGaps&&firstBatch;
-  return validated(call,prompts.draft,{jobDescription:jd,jobContext:jobContext||undefined,candidateEvidence:otherEvidence,facts,points:batch.map(compact),extractSkills},Math.min(extractSkills?6500:4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(extractSkills?2200:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options),repair);
+  return validated(call,prompts.draft,{jobDescription:jd,jobContext:jobContext||undefined,candidateEvidence:otherEvidence,facts,points:batch.map(compact),extractSkills},Math.min(skillHeavy?3800:extractSkills?6500:4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(extractSkills?2200:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options),repair);
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
  const ideas=new Map(batches.flatMap(m=>[...(m.impactIdeas||[])]));

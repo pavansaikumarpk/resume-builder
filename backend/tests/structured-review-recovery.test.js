@@ -128,3 +128,38 @@ for(const [code,input] of [
   assert.doesNotMatch(r.payload.error,/Check your resume and job description/i);
  });
 }
+
+const creative={summary:'Creative producer',experience:[{position:'Director',description:Array.from({length:9},(_,i)=>'Produced short film '+i)}],skills:Array.from({length:33},(_,i)=>'Creative tool '+i)};
+test('incomplete large drafts recover with exact smaller batches and one skills extraction',async()=>{
+ const sizes=[];
+ const result=await createRecommendations(creative,jd,async(_,p)=>{
+  sizes.push([p.points.length,p.extractSkills]);
+  const out=kept(p);
+  if(p.points.length>18)out.keptIds.pop();
+  else assert.deepEqual(p.expectedIds,p.points.map(v=>v.id));
+  return out;
+ },{includeSkillGaps:true});
+ assert.deepEqual(sizes,[[36,true],[18,true],[18,false],[7,false]]);
+ assert.equal(new Set(result.items.map(v=>v.id)).size,43);
+});
+test('split verification still requires an independent verdict for every option',async()=>{
+ const sizes=[];
+ const result=await createRecommendations({experience:creative.experience},jd,async(_,p)=>{
+  if(p.points)return {decisions:p.points.map(v=>({id:v.id,action:'modify',options:[v.source+' for release'],reason:'Focus on production'}))};
+  sizes.push(p.proposals.length);
+  if(p.proposals.length>5)throw providerError();
+  return {verdicts:p.proposals.map(v=>({id:v.id,approved:true,impact:'high',reason:'Clearer'}))};
+ });
+ assert.deepEqual(sizes,[9,5,4]);
+ assert.equal(result.changedPointCount,9);
+});
+test('persistent duplicate IDs fail closed with bounded calls',async()=>{
+ let calls=0;
+ await assert.rejects(createRecommendations(creative,jd,async(_,p)=>{
+  calls++;
+  const out=kept(p);
+  out.keptIds[0]=out.keptIds[1];
+  return out;
+ }),e=>e.status===502&&e.reviewPhase==='decisions');
+ assert.equal(calls,2);
+});

@@ -284,6 +284,43 @@ test('single draft returns grounded job context and reviews every point without 
  assert.equal(answer.payload.reviewedPointCount,43);
  assert.equal(answer.payload.changedPointCount,0);
 });
+test('incomplete draft and verification each recover with exact keyed replies',async t=>{
+ const stages=[];
+ const answer=await run(t,async(_url,body)=>{
+  const p=JSON.parse(body.messages[1].content);
+  if(p.candidatePoints)return response(context);
+  const {schema,name}=body.response_format.json_schema;
+  stages.push(name);
+  if(name==='recommendation_decisions')return response({...kept(p),keptIds:[]});
+  if(name==='recommendation_verdicts')return response({verdicts:[]});
+  assert.deepEqual(schema.properties.rows.required,p.expectedIds);
+  const rows=Object.fromEntries(p.expectedIds.map(id=>[id,p.points?
+   (id==='P1'?{action:'modify',text:'Independent director of short films',reason:'More specific'}:{action:'keep',text:'',reason:''})
+   :{approved:true,impact:'high',reason:'Supported'}]));
+  return response({rows});
+ });
+ assert.equal(answer.status,200);
+ assert.equal(answer.payload.reviewedPointCount,5);
+ assert.equal(answer.payload.items[0].qualityStatus,'verified');
+ assert.deepEqual(stages,['recommendation_decisions','recommendation_decisions_repair','recommendation_verdicts','recommendation_verdicts_repair']);
+});
+test('repair rejects omitted or foreign keys and identifies the stage',async t=>{
+ const answer=await run(t,async(_url,body)=>{
+  const p=JSON.parse(body.messages[1].content);
+  if(p.candidatePoints)return response(context);
+  if(!body.response_format.json_schema.name.endsWith('_repair'))return response({...kept(p),keptIds:[]});
+  return response({rows:{P999:{action:'keep',text:'',reason:''}}});
+ });
+ assert.equal(answer.status,502);
+ assert.match(answer.payload.error,/drafting.*fields/);
+ assert.equal(answer.payload.items,undefined);
+});
+test('named editing tools remain candidate-confirmed gaps even when the AI omits them',async()=>{
+ const out=await createRecommendations(creative,'Proficiency in Premiere Pro, DaVinci Resolve and After Effects.',async(_,p)=>kept(p),{includeSkillGaps:true});
+ const gaps=out.items.filter(r=>r.kind==='skillAdd');
+ assert.equal(gaps.length,3);
+ assert.ok(gaps.every(r=>r.options[0].requiresConfirmation));
+});
 test('only quota units reach the user, never the provider account or raw error',async t=>{
  const result=await run(t,async()=>{
   const e=busy('120');

@@ -1,4 +1,5 @@
 const axios = require('axios');
+const {repairRequest,reviewFailure}=require('../utils/reviewRepair');
 const {createQuotaGuard}=require('../utils/groqQuota');
 const quota=createQuotaGuard();
 const {createCompatibilityDraft}=require('../utils/draftCompat');
@@ -68,7 +69,7 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
     });
     const choice=response?.data?.choices?.[0];
     const content=choice?.message?.content;
-    if(choice?.finish_reason==='length'||typeof content!=='string'||!content.trim())throw Error('Groq returned an incomplete AI response.');
+    if(choice?.finish_reason==='length'||typeof content!=='string'||!content.trim())throw Object.assign(Error('Groq returned an incomplete AI response.'),{code:'AI_OUTPUT_INCOMPLETE'});
     if(compatibility&&!matchesStructuredSchema(extractCleanJSON(content),schema)){
       throw Object.assign(Error('Provider JSON did not match the required response schema.'),{code:'AI_OUTPUT_SCHEMA_INVALID'});
     }
@@ -562,9 +563,18 @@ const magicTailor = async (req, res) => {
       const result=await reviewCache.run(req.user?._id,req.body.mode,resumeData,jobDescription.trim(),async(progress)=>{
         const signal=AbortSignal.timeout(70000),providerState={deadline:Date.now()+70000};
         return review(resumeData,jobDescription.trim(),async(system,payload,maxTokens,providerOptions={})=>{
+          const keyed=req.body.mode==='recommendations'&&payload.repair&&
+            ['recommendation_decisions','recommendation_verdicts'].includes(providerOptions.schemaName)
+            ?repairRequest(payload,providerOptions):null;
+          if(keyed){
+            system=keyed.system;
+            payload={...payload,repair:undefined,extractSkills:undefined};
+            providerOptions={...providerOptions,jsonSchema:keyed.schema,schemaName:providerOptions.schemaName+'_repair'};
+          }
           const send=()=>callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,providerState,guardQuota:req.body.mode==='recommendations',...providerOptions},0);
           const raw=req.body.mode==='recommendations'?await quota.run(GROQ_MODELS,providerState,signal,send):await send();
-          return extractCleanJSON(raw);
+          const parsed=extractCleanJSON(raw);
+          return keyed?keyed.decode(parsed):parsed;
         },{progress,includeSkillGaps:req.body.mode==='recommendations',includeJobContext:req.body.mode==='recommendations'});
       });
       return res.status(200).json(result);
@@ -668,7 +678,7 @@ const magicTailor = async (req, res) => {
       const quotaMessage=retryAfter
         ? limit+' Try again in '+(retryAfter<60?retryAfter+' seconds':Math.ceil(retryAfter/60)+' min')+'.'
         : limit+' The provider did not give a retry time.';
-      const message=status===400?(inputErrors[inputCode]||'The resume could not be validated for tailoring.'):status===429?quotaMessage:status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase||isStructuredProviderFailure(error)||error.code==='AI_OUTPUT_SCHEMA_INVALID'?'The AI could not generate a complete, validated review. Please retry.':'The AI provider could not complete the review. Please retry.';
+      const message=status===400?(inputErrors[inputCode]||'The resume could not be validated for tailoring.'):status===429?quotaMessage:status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase||isStructuredProviderFailure(error)||error.code==='AI_OUTPUT_SCHEMA_INVALID'?reviewFailure(error):'The AI provider could not complete the review. Please retry.';
       if(status===429&&retryAfter)res.set('Retry-After',String(retryAfter));
       return res.status(status).json({success:false,...(inputCode?{code:inputCode}:{}),error:message+' Your resume is unchanged.'});
     }

@@ -31,6 +31,8 @@ function alreadyListed(name,names){
 // The model supplies additional role-specific requirements in the same draft call.
 // Every suggestion remains a possible addition, not an assertion of experience.
 const TERMS=[
+ ['Adobe Premiere Pro','Video Editing',['Adobe Premiere Pro','Premiere Pro']],['DaVinci Resolve','Video Editing',['DaVinci Resolve']],
+ ['Adobe After Effects','Video Editing',['Adobe After Effects','After Effects']],['Final Cut Pro','Video Editing',['Final Cut Pro']],
  ['Python','Programming',['Python']],['SQL','Programming',['SQL','Structured Query Language']],
  ['JavaScript','Programming',['JavaScript']],['TypeScript','Programming',['TypeScript']],['Java','Programming',['Java']],
  ['C++','Programming',['C++']],['C#','Programming',['C#']],['Go','Programming',['Golang']],['Rust','Programming',['Rust']],

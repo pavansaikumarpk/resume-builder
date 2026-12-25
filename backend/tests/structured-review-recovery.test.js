@@ -16,7 +16,7 @@ async function run(t,handler,input=resume){
  t.after(()=>{if(old===undefined)delete process.env.GROQ_API_KEY;else process.env.GROQ_API_KEY=old;});
  t.mock.method(axios,'post',handler);
  let status,payload;
- await magicTailor({body:{mode:'recommendations',jobDescription:jd,resumeData:input}},{status(v){status=v;return this},json(v){payload=v;return this}});
+ await magicTailor({body:{mode:'recommendations',jobDescription:jd,resumeData:input}},{set(){return this},status(v){status=v;return this},json(v){payload=v;return this}});
  return {status,payload};
 }
 test('provider structured 400 retries alternate model instead of blaming a valid resume',async t=>{
@@ -173,17 +173,18 @@ test('43 points with many skills use one draft, retain independent verification 
   if(p.candidatePoints){phases.push('context');return response(context);}
   if(p.points){
    phases.push('draft');
-   const out=kept(p);
+   const out={...kept(p),jobContext:context};
    out.decisions.push({id:out.keptIds.shift(),action:'modify',options:['Producer of short films'],reason:'Specific',jdQuote:''});
    return response(out);
   }
   phases.push('verify');
-  if(phases.length<=4)throw busy('0.05');
+  if(phases.length<=3)throw busy('0.05');
   return response({verdicts:p.proposals.map(v=>({id:v.id,approved:true,impact:'high',reason:'Specific'}))});
  },creative);
- assert.deepEqual(phases,['context','draft','verify','verify','verify']);
+ assert.deepEqual(phases,['draft','verify','verify','verify']);
  assert.equal(answer.status,200);
  assert.equal(answer.payload.reviewedPointCount,43);
+ assert.equal(answer.payload.jobContextStatus,'analyzed');
  assert.equal(answer.payload.items[0].qualityStatus,'verified');
 });
 test('long cooldown blocks repeat requests and reports earliest available model',async()=>{
@@ -238,7 +239,7 @@ test('after 429 identical authenticated review resumes verification without redr
    if(p.candidatePoints){phases.push('context');return context;}
    if(p.points){
     phases.push('draft');
-    const out=kept(p);
+    const out={...kept(p),jobContext:context};
     out.decisions.push({id:out.keptIds.shift(),action:'modify',options:['Producer of short films'],reason:'Specific',jdQuote:''});
     return out;
    }
@@ -251,7 +252,7 @@ test('after 429 identical authenticated review resumes verification without redr
  blocked=false;
  now+=25000;
  const result=await review('one');
- assert.deepEqual(phases,['context','draft','verify','verify']);
+ assert.deepEqual(phases,['draft','verify','verify']);
  assert.equal(result.items[0].qualityStatus,'verified');
  assert.equal(result.reviewedPointCount,43);
  blocked=true;
@@ -260,5 +261,36 @@ test('after 429 identical authenticated review resumes verification without redr
  await review('two',jd+' More details');
  now+=121000;
  await review('two');
- assert.deepEqual(phases.slice(4),Array(3).fill(['context','draft','verify']).flat());
+ assert.deepEqual(phases.slice(3),Array(3).fill(['draft','verify']).flat());
+});
+
+test('single draft returns grounded job context and reviews every point without a separate analysis request',async t=>{
+ const calls=[];
+ const answer=await run(t,async(_url,body)=>{
+  const p=JSON.parse(body.messages[1].content);
+  calls.push(body.model);
+  if(p.points){
+   const out={...kept(p),jobContext:context};
+   out.decisions.push({id:out.keptIds.shift(),action:'modify',options:['Producer of short films'],reason:'Specific',jdQuote:''});
+   assert.ok(matchesStructuredSchema(out,body.response_format.json_schema.schema));
+   return response(out);
+  }
+  assert.equal(p.listedSkills.length,33);
+  assert.equal(p.jobContext.priorities[0].jdQuote,'Coordinate projects');
+  return response({verdicts:p.proposals.map(v=>({id:v.id,approved:false,impact:'low',reason:'Unsupported'}))});
+ },creative);
+ assert.deepEqual(calls,['openai/gpt-oss-120b','openai/gpt-oss-20b']);
+ assert.equal(answer.status,200);
+ assert.equal(answer.payload.reviewedPointCount,43);
+ assert.equal(answer.payload.changedPointCount,0);
+});
+test('only quota units reach the user, never the provider account or raw error',async t=>{
+ const result=await run(t,async()=>{
+  const e=busy('120');
+  e.response.data={error:{message:'organization SECRET_ACCOUNT on tokens per minute (TPM): Limit 8000, Used 7900'}};
+  throw e;
+ });
+ assert.equal(result.status,429);
+ assert.match(result.payload.error,/tokens per minute/);
+ assert.doesNotMatch(JSON.stringify(result.payload),/SECRET_ACCOUNT|7900/);
 });

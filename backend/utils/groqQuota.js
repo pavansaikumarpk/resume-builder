@@ -30,7 +30,7 @@ function createQuotaGuard(now=Date.now,wait=sleep){
    // Only retry when both models explicitly supplied a cooldown, and
    // reserve time for completion and verification within the existing deadline.
    if(delay<=0)throw error;
-   if(state.waited||delay>20000||now()+delay+15000>=state.deadline)throw throttled(delay);
+   if(state.waited||now()+delay+15100>=state.deadline)throw throttled(delay);
    state.waited=true;
    try{await wait(delay+100,undefined,{signal});}
    catch(e){if(signal.aborted)throw Object.assign(Error('Review timed out'),{code:'ETIMEDOUT'});throw e;}

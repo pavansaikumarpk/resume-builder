@@ -40,10 +40,13 @@ function createQuotaGuard(now=Date.now,wait=sleep){
   try{return await send();}
   catch(error){
    if(error.response?.status!==429||signal.aborted)throw error;
-   const first=models.reduce((a,b)=>(until.get(a)||0)<=(until.get(b)||0)?a:b);
+   // A structured rejection from one model can accompany a 429
+   // from the other. An absent timestamp must not erase Retry-After.
+   const cooling=models.filter(model=>until.get(model)>now());
+   if(!cooling.length)throw error;
+   const first=cooling.reduce((a,b)=>(until.get(a)||0)<=(until.get(b)||0)?a:b);
    const delay=(until.get(first)||0)-now();
-   // Only retry when both models explicitly supplied a cooldown, and
-   // reserve time for completion and verification within the existing deadline.
+   // Reserve time for completion and verification within the deadline.
    if(delay<=0)throw error;
    if(state.waited||now()+delay+15100>=state.deadline)throw throttled(delay,first);
    state.waited=true;

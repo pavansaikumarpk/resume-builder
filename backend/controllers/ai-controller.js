@@ -559,13 +559,13 @@ const magicTailor = async (req, res) => {
       if(!validateResumeObject(resumeData))return res.status(400).json({success:false,code:'INVALID_RESUME_STRUCTURE',error:'The resume contains an unsupported field or section structure. Your resume is unchanged.'});
       if(JSON.stringify(resumeData).length>180000)return res.status(400).json({success:false,code:'RESUME_TOO_LARGE',error:'The resume exceeds the 180,000-character review limit. Your resume is unchanged.'});
       const review=req.body.mode==='recommendations'?createRecommendations:createCompatibilityDraft;
-      const result=await reviewCache.run(req.user?._id,req.body.mode,resumeData,jobDescription.trim(),async()=>{
+      const result=await reviewCache.run(req.user?._id,req.body.mode,resumeData,jobDescription.trim(),async(progress)=>{
         const signal=AbortSignal.timeout(70000),providerState={deadline:Date.now()+70000};
         return review(resumeData,jobDescription.trim(),async(system,payload,maxTokens,providerOptions={})=>{
           const send=()=>callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,providerState,guardQuota:req.body.mode==='recommendations',...providerOptions},0);
           const raw=req.body.mode==='recommendations'?await quota.run(GROQ_MODELS,providerState,signal,send):await send();
           return extractCleanJSON(raw);
-        },{includeSkillGaps:req.body.mode==='recommendations',includeJobContext:req.body.mode==='recommendations'});
+        },{progress,includeSkillGaps:req.body.mode==='recommendations',includeJobContext:req.body.mode==='recommendations'});
       });
       return res.status(200).json(result);
     }

@@ -67,7 +67,7 @@ app.use(cookieParser());
 
 app.get('/api/health', (req, res) => {
   res.set('Cache-Control','no-store');
-  res.set('X-HaveResume-Release','tailoring-compact-v4');
+  res.set('X-HaveResume-Release','tailoring-keyed-v5');
   const databaseReady = mongoose.connection.readyState === 1;
   res.status(databaseReady ? 200 : 503).json({ status: databaseReady ? 'ok' : 'unavailable', database: databaseReady ? 'connected' : 'disconnected' });
 });

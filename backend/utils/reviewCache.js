@@ -11,18 +11,29 @@ function createReviewCache({ttlMs=120000,maxEntries=16,maxBytes=128*1024,now=Dat
   if(!userId)return produce();
   prune();
   const key=keyFor(userId,mode,data,jd),saved=cache.get(key);
-  if(saved)return JSON.parse(saved.json);
+  if(saved&&!saved.partial)return JSON.parse(saved.json);
   if(inFlight.has(key))return JSON.parse(await inFlight.get(key));
   if(inFlight.size>=maxEntries)throw Object.assign(Error('Review capacity reached'),{status:503});
-  const work=Promise.resolve().then(produce).then(result=>{
+  // The same account, mode, full resume and posting must match. A
+  // checkpoint is input to the next review, never a response to the client.
+  const progress=mode==='recommendations'?(saved?JSON.parse(saved.json):{}):undefined;
+  if(saved)cache.delete(key);
+  function save(json,partial){
+   if(Buffer.byteLength(json)>maxBytes)return;
+   prune();while(cache.size>=maxEntries)cache.delete(cache.keys().next().value);
+   const entry={json,partial,expires:now()+ttlMs};
+   cache.set(key,entry);
+   const timer=setTimeout(()=>{if(cache.get(key)===entry)cache.delete(key);},ttlMs);timer.unref?.();
+  }
+  const work=Promise.resolve().then(()=>produce(progress)).then(result=>{
    const json=JSON.stringify(result);
-   if(result?.success===true&&Buffer.byteLength(json)<=maxBytes){
-    prune();while(cache.size>=maxEntries)cache.delete(cache.keys().next().value);
-    const entry={json,expires:now()+ttlMs};
-    cache.set(key,entry);
-    const timer=setTimeout(()=>{if(cache.get(key)===entry)cache.delete(key);},ttlMs);timer.unref?.();
-   }
+   if(result?.success===true)save(json,false);
    return json;
+  },error=>{
+   if(progress&&error.response?.status===429&&Object.keys(progress).length){
+    save(JSON.stringify(progress),true);
+   }
+   throw error;
   });
   inFlight.set(key,work);
   try{return JSON.parse(await work);}finally{if(inFlight.get(key)===work)inFlight.delete(key);}

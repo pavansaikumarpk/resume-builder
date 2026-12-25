@@ -209,3 +209,56 @@ test('no blind retry without provider timing or with insufficient deadline',asyn
   assert.equal(calls,1);
  }
 });
+
+test('24-second cooldown resumes the same request within its original deadline',async()=>{
+ let now=0,calls=0;
+ const q=createQuotaGuard(()=>now,async ms=>{now+=ms;});
+ const send=async()=>{
+  for(const model of ['a','b']){
+   try{return await q.request(model,async()=>{
+    calls++;
+    if(now<24000)throw busy(model==='a'?24:35);
+    return 'verified';
+   });}catch(e){if(model==='b')throw e;}
+  }
+ };
+ assert.equal(await q.run(['a','b'],{deadline:70000},new AbortController().signal,send),'verified');
+ assert.equal(calls,3);
+ assert.equal(now,24100);
+});
+
+test('after 429 identical authenticated review resumes verification without redrafting',async()=>{
+ const {createReviewCache}=require('../utils/reviewCache');
+ let now=0;
+ const cache=createReviewCache({now:()=>now});
+ const phases=[];
+ let blocked=true;
+ function review(user,posting=jd){
+  return cache.run(user,'recommendations',creative,posting,progress=>createRecommendations(creative,posting,async(_,p)=>{
+   if(p.candidatePoints){phases.push('context');return context;}
+   if(p.points){
+    phases.push('draft');
+    const out=kept(p);
+    out.decisions.push({id:out.keptIds.shift(),action:'modify',options:['Producer of short films'],reason:'Specific',jdQuote:''});
+    return out;
+   }
+   phases.push('verify');
+   if(blocked)throw busy(24);
+   return {verdicts:p.proposals.map(v=>({id:v.id,approved:true,impact:'high',reason:'Specific'}))};
+  },{includeJobContext:true,includeSkillGaps:true,progress}));
+ }
+ await assert.rejects(review('one'),e=>e.response.status===429);
+ blocked=false;
+ now+=25000;
+ const result=await review('one');
+ assert.deepEqual(phases,['context','draft','verify','verify']);
+ assert.equal(result.items[0].qualityStatus,'verified');
+ assert.equal(result.reviewedPointCount,43);
+ blocked=true;
+ await assert.rejects(review('two'));
+ blocked=false;
+ await review('two',jd+' More details');
+ now+=121000;
+ await review('two');
+ assert.deepEqual(phases.slice(4),Array(3).fill(['context','draft','verify']).flat());
+});

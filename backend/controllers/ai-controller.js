@@ -1,4 +1,6 @@
 const axios = require('axios');
+const {createQuotaGuard}=require('../utils/groqQuota');
+const quota=createQuotaGuard();
 const {createCompatibilityDraft}=require('../utils/draftCompat');
 const {createRecommendations}=require('../utils/recommendations');
 const {reviewCache}=require('../utils/reviewCache');
@@ -44,7 +46,7 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
   let lastError;
   const structuredFailures=new Set();
 
-  const requestModel=async(modelName,compatibility=false)=>{
+  const sendModel=async(modelName,compatibility)=>{
     const schema=options.jsonSchema;
     const response=await axios.post(baseUrl,{
       model:modelName,
@@ -72,6 +74,9 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
     }
     return content;
   };
+  const requestModel=(modelName,compatibility=false)=>options.guardQuota
+    ?quota.request(modelName,()=>sendModel(modelName,compatibility))
+    :sendModel(modelName,compatibility);
 
   // After a successful compatibility recovery, avoid paying for the same
   // strict-format rejection on every subsequent phase of this one review.
@@ -555,9 +560,10 @@ const magicTailor = async (req, res) => {
       if(JSON.stringify(resumeData).length>180000)return res.status(400).json({success:false,code:'RESUME_TOO_LARGE',error:'The resume exceeds the 180,000-character review limit. Your resume is unchanged.'});
       const review=req.body.mode==='recommendations'?createRecommendations:createCompatibilityDraft;
       const result=await reviewCache.run(req.user?._id,req.body.mode,resumeData,jobDescription.trim(),async()=>{
-        const signal=AbortSignal.timeout(70000),providerState={};
+        const signal=AbortSignal.timeout(70000),providerState={deadline:Date.now()+70000};
         return review(resumeData,jobDescription.trim(),async(system,payload,maxTokens,providerOptions={})=>{
-          const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,providerState,...providerOptions},0);
+          const send=()=>callAIEngineWithRetry(JSON.stringify(payload),system,{maxTokens,temperature:0.2,signal,providerState,guardQuota:req.body.mode==='recommendations',...providerOptions},0);
+          const raw=req.body.mode==='recommendations'?await quota.run(GROQ_MODELS,providerState,signal,send):await send();
           return extractCleanJSON(raw);
         },{includeSkillGaps:req.body.mode==='recommendations',includeJobContext:req.body.mode==='recommendations'});
       });
@@ -656,9 +662,13 @@ const magicTailor = async (req, res) => {
         REVIEW_EVIDENCE_LIMIT:'The review text exceeds the 45,000-character evidence limit. Shorten long sections and retry.'
       };
       const inputCode=status===400&&Object.hasOwn(inputErrors,error.code)?error.code:null;
-      const message=status===400?(inputErrors[inputCode]||'The resume could not be validated for tailoring.'):status===429?'AI provider rate limit reached. Try again in a minute.':status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase||isStructuredProviderFailure(error)||error.code==='AI_OUTPUT_SCHEMA_INVALID'?'The AI could not generate a complete, validated review. Please retry.':'The AI provider could not complete the review. Please retry.';
-      const retryAfter=Number(error.response?.headers?.['retry-after']);
-      if(status===429&&Number.isFinite(retryAfter)&&retryAfter>0)res.set('Retry-After',String(Math.min(3600,Math.ceil(retryAfter))));
+      const seconds=Math.ceil(Number(error.response?.headers?.['retry-after']));
+      const retryAfter=Number.isFinite(seconds)&&seconds>0&&seconds<=86400?seconds:null;
+      const quotaMessage=retryAfter
+        ? 'AI provider limit reached. Try again in '+(retryAfter<60?retryAfter+' seconds':Math.ceil(retryAfter/60)+' min')+'.'
+        : 'AI provider limit reached. The provider did not give a retry time.';
+      const message=status===400?(inputErrors[inputCode]||'The resume could not be validated for tailoring.'):status===429?quotaMessage:status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase||isStructuredProviderFailure(error)||error.code==='AI_OUTPUT_SCHEMA_INVALID'?'The AI could not generate a complete, validated review. Please retry.':'The AI provider could not complete the review. Please retry.';
+      if(status===429&&retryAfter)res.set('Retry-After',String(retryAfter));
       return res.status(status).json({success:false,...(inputCode?{code:inputCode}:{}),error:message+' Your resume is unchanged.'});
     }
     return res.status(!error.response&&error.status===400?400:500).json({

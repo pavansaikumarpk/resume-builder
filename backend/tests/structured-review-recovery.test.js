@@ -98,7 +98,7 @@ test('47-point creative resume reviews all points in two draft batches, not thre
 });
 
 test('successful JSON recovery is reused only within a single multi-batch review',async t=>{
- const data={summary:'Creative producer',experience:[{position:'Producer',description:Array.from({length:13},(_,i)=>'Created media project '+i)}],skills:[{category:'Creative production',items:Array.from({length:33},(_,i)=>({name:'Skill '+i}))}]};
+ const data={summary:'Creative producer',experience:[{position:'Producer',description:Array.from({length:13},(_,i)=>'Created media project '+i)}],skills:[{category:'Creative production',items:Array.from({length:36},(_,i)=>({name:'Skill '+i}))}]};
  const calls=[];
  const handler=async(_url,body)=>{
   calls.push(body.response_format.type);
@@ -108,7 +108,7 @@ test('successful JSON recovery is reused only within a single multi-batch review
  };
  const answer=await run(t,handler,data);
  assert.equal(answer.status,200);
- assert.equal(answer.payload.reviewedPointCount,47);
+ assert.equal(answer.payload.reviewedPointCount,50);
  assert.deepEqual(calls,['json_schema','json_schema','json_object','json_object','json_object']);
 });
 
@@ -162,4 +162,50 @@ test('persistent duplicate IDs fail closed with bounded calls',async()=>{
   return out;
  }),e=>e.status===502&&e.reviewPhase==='decisions');
  assert.equal(calls,2);
+});
+
+const {createQuotaGuard}=require('../utils/groqQuota');
+const busy=seconds=>Object.assign(Error('limited'),{response:{status:429,headers:{'retry-after':seconds}}});
+test('43 points with many skills use one draft, retain independent verification and resume after short throttling',async t=>{
+ const phases=[];
+ const answer=await run(t,async(_url,body)=>{
+  const p=JSON.parse(body.messages[1].content);
+  if(p.candidatePoints){phases.push('context');return response(context);}
+  if(p.points){
+   phases.push('draft');
+   const out=kept(p);
+   out.decisions.push({id:out.keptIds.shift(),action:'modify',options:['Producer of short films'],reason:'Specific',jdQuote:''});
+   return response(out);
+  }
+  phases.push('verify');
+  if(phases.length<=4)throw busy('0.05');
+  return response({verdicts:p.proposals.map(v=>({id:v.id,approved:true,impact:'high',reason:'Specific'}))});
+ },creative);
+ assert.deepEqual(phases,['context','draft','verify','verify','verify']);
+ assert.equal(answer.status,200);
+ assert.equal(answer.payload.reviewedPointCount,43);
+ assert.equal(answer.payload.items[0].qualityStatus,'verified');
+});
+test('long cooldown blocks repeat requests and reports earliest available model',async()=>{
+ let now=0,posts=0;
+ const q=createQuotaGuard(()=>now,()=>assert.fail('long delays must not block the request'));
+ const send=async()=>{
+  for(const model of ['a','b']){
+   try{return await q.request(model,async()=>{posts++;throw busy(model==='a'?120:300);});}
+   catch(e){if(model==='b')throw e;}
+  }
+ };
+ for(const seconds of [120,110]){
+  await assert.rejects(q.run(['a','b'],{deadline:70000},new AbortController().signal,send),e=>e.response.headers['retry-after']===String(seconds));
+  now+=10000;
+ }
+ assert.equal(posts,2);
+});
+test('no blind retry without provider timing or with insufficient deadline',async()=>{
+ for(const seconds of [undefined,12]){
+  const q=createQuotaGuard(()=>0,()=>assert.fail('unexpected wait'));
+  let calls=0;
+  await assert.rejects(q.run(['a'],{deadline:15000},new AbortController().signal,()=>q.request('a',async()=>{calls++;throw busy(seconds);})),e=>e.response.status===429);
+  assert.equal(calls,1);
+ }
 });

@@ -664,9 +664,10 @@ const magicTailor = async (req, res) => {
       const inputCode=status===400&&Object.hasOwn(inputErrors,error.code)?error.code:null;
       const seconds=Math.ceil(Number(error.response?.headers?.['retry-after']));
       const retryAfter=Number.isFinite(seconds)&&seconds>0&&seconds<=86400?seconds:null;
+      const limit=error.quotaUnit?'The app reached Groq’s shared limit for '+error.quotaUnit+'.':'AI provider limit reached.';
       const quotaMessage=retryAfter
-        ? 'AI provider limit reached. Try again in '+(retryAfter<60?retryAfter+' seconds':Math.ceil(retryAfter/60)+' min')+'.'
-        : 'AI provider limit reached. The provider did not give a retry time.';
+        ? limit+' Try again in '+(retryAfter<60?retryAfter+' seconds':Math.ceil(retryAfter/60)+' min')+'.'
+        : limit+' The provider did not give a retry time.';
       const message=status===400?(inputErrors[inputCode]||'The resume could not be validated for tailoring.'):status===429?quotaMessage:status===503?'AI is handling other reviews. Please retry shortly.':status===504?'The AI review timed out. Please try again.':upstream===401||upstream===403?'The AI provider is not authorized. Contact support.':error.reviewPhase||isStructuredProviderFailure(error)||error.code==='AI_OUTPUT_SCHEMA_INVALID'?'The AI could not generate a complete, validated review. Please retry.':'The AI provider could not complete the review. Please retry.';
       if(status===429&&retryAfter)res.set('Retry-After',String(retryAfter));
       return res.status(status).json({success:false,...(inputCode?{code:inputCode}:{}),error:message+' Your resume is unchanged.'});

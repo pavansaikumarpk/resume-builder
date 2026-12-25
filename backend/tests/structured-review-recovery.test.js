@@ -270,6 +270,9 @@ test('single draft returns grounded job context and reviews every point without 
   const p=JSON.parse(body.messages[1].content);
   calls.push(body.model);
   if(p.points){
+   assert.equal(p.points.length,10);
+   assert.equal(p.listedSkills.length,33);
+   assert.ok(p.points.every(v=>v.kind!=='skill'));
    const out={...kept(p),jobContext:context};
    out.decisions.push({id:out.keptIds.shift(),action:'modify',options:['Producer of short films'],reason:'Specific',jdQuote:''});
    assert.ok(matchesStructuredSchema(out,body.response_format.json_schema.schema));
@@ -321,6 +324,50 @@ test('named editing tools remain candidate-confirmed gaps even when the AI omits
  assert.equal(gaps.length,3);
  assert.ok(gaps.every(r=>r.options[0].requiresConfirmation));
 });
+test('single throttled model still honors its 18-second cooldown after an alternate failure',async()=>{
+ let now=0,attempts=0;
+ const q=createQuotaGuard(()=>now,async ms=>{now+=ms;});
+ const result=await q.run(['a','b'],{deadline:70000},new AbortController().signal,async()=>{
+  attempts++;
+  try{await q.request('a',async()=>{throw providerError();});}catch(e){assert.equal(e.response.status,400);}
+  return q.request('b',async()=>{if(now<18000)throw busy(18);return 'ok';});
+ });
+ assert.equal(result,'ok');
+ assert.equal(attempts,2);
+ assert.equal(now,18100);
+});
+test('local skill matching preserves original IDs and exposes only narrative IDs for drafting',async()=>{
+ const data={...creative,skills:['Video Editing','C++','Java',...creative.skills]};
+ const result=await createRecommendations(data,jd+' Video editing and JavaScript.',async(_,p)=>{
+  assert.equal(p.listedSkills.length,36);
+  assert.equal(p.points.length,10);
+  return {...kept(p),jobContext:context};
+ },{includeSkillGaps:true,includeJobContext:true});
+ assert.equal(result.reviewedPointCount,46);
+ assert.equal(result.localSkillCount,36);
+ const skills=result.items.filter(v=>v.kind==='skill');
+ assert.equal(skills.length,36);
+ assert.ok(skills.every(v=>v.action==='keep'&&v.original===v.source));
+ assert.match(skills[0].reason,/appears/);
+ assert.match(skills[2].reason,/No exact/);
+});
+
+test('throttled repair never restarts the rejected full draft on an identical retry',async()=>{
+ const {createReviewCache}=require('../utils/reviewCache');
+ const cache=createReviewCache();
+ const sizes=[];
+ const runAgain=()=>cache.run('qa','recommendations',creative,jd,progress=>createRecommendations(creative,jd,async(_,p)=>{
+  sizes.push(p.points.length);
+  if(p.points.length===10)return {...kept(p),keptIds:[]};
+  if(sizes.length===3)throw busy(18);
+  return kept(p);
+ },{includeJobContext:true,progress}));
+ await assert.rejects(runAgain(),e=>e.response.status===429);
+ const result=await runAgain();
+ assert.equal(result.reviewedPointCount,43);
+ assert.deepEqual(sizes,[10,5,5,5]);
+});
+
 test('only quota units reach the user, never the provider account or raw error',async t=>{
  const result=await run(t,async()=>{
   const e=busy('120');

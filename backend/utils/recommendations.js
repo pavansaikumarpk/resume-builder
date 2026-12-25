@@ -1,3 +1,4 @@
+const {createHash}=require('node:crypto');
 const {validateResumeObject}=require('./resumeSafety');
 const {inventory,exactRows,numericSafe}=require('./draftCompat');
 const prompts=require('./recommendationPrompts.json');
@@ -38,18 +39,21 @@ async function reviewBatches(batches,review){
  }
  return results;
 }
-async function validated(call,system,payload,tokens,key,ids,check,repair){
+async function validated(call,system,payload,tokens,key,ids,check,repair,progress){
  try{
   const instruction=key==='decisions'
    ?'Partition expectedIds exactly once between keptIds and decisions. Never return IDs from other evidence.'
    :'Return one verdict per expectedId using the full proposal ID including its suffix.';
-  const raw=await call(system,{...payload,expectedIds:ids,repair:repair?instruction:undefined},tokens,{
+  // Include proposal text as well as IDs so a re-draft can never reuse a stale verdict.
+  const slot=key+':'+createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  const raw=progress[slot]??await call(system,{...payload,expectedIds:ids,repair:repair?instruction:undefined},tokens,{
    jsonSchema:schemas[key],schemaName:'recommendation_'+key,
    preferBackup:repair?key==='decisions':key==='verdicts',
    reasoningEffort:!repair&&key==='decisions'&&payload.jobContext&&ids.length<=36?'medium':'low'
   });
   const rows=key==='decisions'?expandDraftRows(raw,ids):exactRows(raw?.[key],ids);
   if(check&&!Array.from(rows.values()).every(check))throw Error('Invalid review row');
+  progress[slot]=raw;
   return rows;
  }catch(e){
   if(!isStructuredProviderFailure(e)&&(e.response||e.status||['ERR_CANCELED','ECONNABORTED','ETIMEDOUT'].includes(e.code)))throw e;
@@ -74,7 +78,7 @@ function extraCandidates(data,points,groups){
  }
  return result;
 }
-async function createRecommendations(data,jd,call,{includeSkillGaps=false,includeJobContext=false}={}){
+async function createRecommendations(data,jd,call,{includeSkillGaps=false,includeJobContext=false,progress={}}={}){
  if(!validateResumeObject(data)||typeof jd!=='string'||jd.trim().length<20||jd.length>30000||JSON.stringify(data).length>180000)throw Object.assign(Error('Invalid resume or job description'),{status:400});
  const {points,groups,facts}=inventory(data);
  if(points.length>96)throw Object.assign(Error('Too many review points'),{status:400,code:'REVIEW_POINT_LIMIT'});
@@ -83,7 +87,10 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false,includ
  const context=points.filter(p=>p.source).map(compact);
  const evidence=[...context.map(p=>p.source),...facts,...extras.map(p=>p.source)].join('\n');
  if(JSON.stringify({context,facts,extras}).length>45000)throw Object.assign(Error('Resume evidence exceeds review limit'),{status:400,code:'REVIEW_EVIDENCE_LIMIT'});
- const jobContext=includeJobContext?await analyzeJobContext(jd,context,call):null;
+ if(includeJobContext&&!Object.hasOwn(progress,'jobContext')){
+  progress.jobContext=await analyzeJobContext(jd,context,call);
+ }
+ const jobContext=progress.jobContext||null;
  // Keep evidence and skills together for normal resumes, including imported
  // creative resumes with many skills. Large inputs remain bounded.
  const compactSize=JSON.stringify(all.map(compact)).length;
@@ -96,7 +103,7 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false,includ
   const otherEvidence=context.filter(p=>!ids.has(p.id));
   const firstBatch=batch[0]?.id===all[0]?.id;
   const extractSkills=includeSkillGaps&&firstBatch;
-  return validated(call,prompts.draft,{jobDescription:jd,jobContext:jobContext||undefined,candidateEvidence:otherEvidence,facts,points:batch.map(compact),extractSkills},Math.min(skillHeavy?3800:extractSkills?6500:4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(extractSkills?2200:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options),repair);
+  return validated(call,prompts.draft,{jobDescription:jd,jobContext:jobContext||undefined,candidateEvidence:otherEvidence,facts,points:batch.map(compact),extractSkills},Math.min(skillHeavy?3800:extractSkills?6500:4200,1300+batch.reduce((sum,p)=>sum+(p.kind==='skill'?35:135),0)+(extractSkills?2200:0)),'decisions',batch.map(p=>p.id),r=>['keep','modify','remove','add'].includes(r.action)&&txt(r.reason)&&Array.isArray(r.options),repair,progress);
  });
  const rows=new Map(batches.flatMap(m=>[...m]));
  const ideas=new Map(batches.flatMap(m=>[...(m.impactIdeas||[])]));
@@ -128,7 +135,7 @@ async function createRecommendations(data,jd,call,{includeSkillGaps=false,includ
   const ids=new Set(batch.map(p=>p.id));
   const sources=new Set(batch.map(p=>p.sourceId));
   const checks=batch.map(({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote})=>({id,sourceId,kind,source,sectionTitle,itemTitle,role,category,action,text,jdQuote}));
-  return validated(call,prompts.verify,{jobDescription:jd,jobContext:jobContext||undefined,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2800,700+batch.length*65),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)),repair);
+  return validated(call,prompts.verify,{jobDescription:jd,jobContext:jobContext||undefined,candidateEvidence:context.filter(p=>!sources.has(p.id)),facts,otherProposedChanges:plan.filter(p=>!ids.has(p.id)),proposals:checks},Math.min(2800,700+batch.length*65),'verdicts',batch.map(p=>p.id),r=>typeof r.approved==='boolean'&&txt(r.reason)&&(!r.approved||['high','medium','low'].includes(r.impact)),repair,progress);
  });
  const verdicts=new Map(verdictBatches.flatMap(m=>[...m]));
  const originals=points.filter(p=>p.kind==='bullet');

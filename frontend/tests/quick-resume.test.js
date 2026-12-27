@@ -49,3 +49,28 @@ test('Long JDs still get full local matching and a bounded provider request', ()
   assert.ok(plan.changes.some((c) => c.text === 'Java'));
   assert.ok(JSON.stringify(plan.request).length < 18500);
 });
+test('Waived requirements stay out of the draft while preferred skills remain', () => {
+  const plan = quickPlan(
+    original,
+    'Java is not required. No Docker experience necessary. Python preferred. SQL required.',
+    { additions: [{ kind: 'skill', text: 'Java', quote: 'Java' }] },
+  );
+  assert.deepEqual(
+    plan.changes.map((c) => c.text),
+    ['Python'],
+  );
+});
+test('Applying to another job reuses additional sections without duplicates', () => {
+  const changes = ['Java', 'Staff training', 'Docker', 'Staff training', 'Mentoring'].map(
+    (text, id) => ({ text, id, kind: [0, 2].includes(id) ? 'skill' : 'qualification' }),
+  );
+  const first = assembleQuick(original, { changes }, new Set([0, 1]), false);
+  const result = assembleQuick(first, { changes }, new Set([0, 2, 3, 4]), false);
+  assert.deepEqual(
+    result.skills[0].items.map((i) => i.name),
+    ['Java', 'Docker'],
+  );
+  assert.equal(result.skills.length, 2);
+  assert.equal(result.sections.filter((s) => s.isCustom).length, 1);
+  assert.equal(result[result.sections.at(-1).key], 'Staff training\nMentoring');
+});

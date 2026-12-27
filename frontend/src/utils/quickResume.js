@@ -41,12 +41,31 @@ const lines = (jd) =>
     .split(/\n|[•▪]|(?<=[.!?])\s+/)
     .map((x) => x.trim())
     .filter(Boolean);
+// Preserve the full posting in review, but ignore requirements explicitly waived
+// in one clause without dropping adjacent positive requirements.
+function requested(line) {
+  return line
+    .split(/;|,?\s+but\s+|,\s*(?=no\b)/i)
+    .filter(
+      (part) =>
+        !(
+          /\bnot (?:needed|required|necessary)\b|\bno\b[^.;]{0,85}\b(?:needed|required|necessary)\b|\bdo(?:n't| not) (?:use|require)\b/i.test(
+            part,
+          ) && !/\b(?:preferred|bonus|nice to have|plus)\b/i.test(part)
+        ),
+    )
+    .join(' ')
+    .trim();
+}
 const join = (entry) =>
   [entry?.name, entry?.position, entry?.company, ...list(entry?.description).map(pointText)]
     .filter(Boolean)
     .join(' ');
 export function quickPlan(data, jobDescription, ai = {}) {
-  const target = words(jobDescription),
+  const jdLines = lines(jobDescription);
+  const requirements = jdLines.map(requested).filter(Boolean);
+  const positive = requirements.join(' ');
+  const target = words(positive),
     evidence = resumeEvidence(data);
   const score = (value) => [...words(value)].filter((w) => target.has(w)).length;
   const sort = (rows, read) =>
@@ -54,8 +73,7 @@ export function quickPlan(data, jobDescription, ai = {}) {
       .map((row) => ({ row, score: score(read(row)) }))
       .sort((a, b) => b.score - a.score)
       .map((entry) => entry.row);
-  const jdLines = lines(jobDescription);
-  const match = quickMatch(evidence, jobDescription);
+  const match = quickMatch(evidence, positive);
   const points = [];
   for (const section of ['experience', 'projects']) {
     list(data[section]).forEach((entry, i) =>
@@ -94,7 +112,14 @@ export function quickPlan(data, jobDescription, ai = {}) {
   const add = (change) => changes.push({ ...change, id: 'change-' + changes.length });
   const names = existingSkillNames(data.skills);
   const present = new Set(words(evidence));
-  for (const item of ai.additions || []) {
+  const additions = (ai.additions || []).filter(
+    (item) =>
+      requested(item.quote) &&
+      (item.kind !== 'skill' ||
+        skillSourceLine(item.text, requirements) ||
+        positive.toLowerCase().includes(item.text.toLowerCase())),
+  );
+  for (const item of additions) {
     if (item.kind !== 'skill') continue;
     const existing = alreadyListed(item.text, names) || alreadyListed(item.text, match.mentioned);
     if (
@@ -107,14 +132,15 @@ export function quickPlan(data, jobDescription, ai = {}) {
   }
   for (const skill of match.notFound) {
     const quote =
-      ai.additions?.find((a) => gapSkillKey(a.text) === gapSkillKey(skill))?.quote ||
-      skillSourceLine(skill, jdLines) ||
+      additions.find((a) => gapSkillKey(a.text) === gapSkillKey(skill))?.quote ||
+      skillSourceLine(skill, requirements) ||
       'Detected in the job description';
     if (!alreadyListed(skill, names)) add({ kind: 'skill', text: skill, quote });
   }
-  for (const row of ai.additions || []) {
+  for (const row of additions) {
     if (
       row.kind === 'qualification' &&
+      !evidence.toLowerCase().split('\n').includes(row.text.toLowerCase()) &&
       !changes.some((c) => c.text.toLowerCase() === row.text.toLowerCase())
     )
       add({ kind: 'qualification', text: row.text, quote: row.quote });
@@ -181,23 +207,42 @@ export function assembleQuick(original, plan, selected, rank = true) {
       data.skills = sort(data.skills, skillText);
     }
   }
-  const skills = accepted.filter((c) => c.kind === 'skill');
+  const names = existingSkillNames(data.skills);
+  const skills = [];
+  for (const c of accepted.filter((c) => c.kind === 'skill')) {
+    const name = c.text.trim();
+    if (!name || alreadyListed(name, names)) continue;
+    names.push(name);
+    skills.push({ name, id: crypto.randomUUID() });
+  }
   if (skills.length) {
     ensure('skills', 'Skills');
-    data.skills = [
-      {
-        id: crypto.randomUUID(),
-        category: 'Additional skills',
-        items: skills.map((c) => ({ name: c.text, id: crypto.randomUUID() })),
-      },
-      ...list(data.skills),
-    ];
+    const existing = list(data.skills).find(
+      (g) => g?.category === 'Additional skills' && Array.isArray(g.items),
+    );
+    if (existing) existing.items.push(...skills);
+    else
+      data.skills = [
+        { id: crypto.randomUUID(), category: 'Additional skills', items: skills },
+        ...list(data.skills),
+      ];
   }
   const other = accepted.filter((c) => c.kind === 'qualification');
   if (other.length) {
-    const key = 'custom_' + crypto.randomUUID();
+    const existing = data.sections.find(
+      (s) =>
+        s.isCustom &&
+        s.title === 'Additional qualifications' &&
+        s.type === 'text' &&
+        typeof data[s.key] === 'string',
+    );
+    const key = existing?.key || 'custom_' + crypto.randomUUID();
     ensure(key, 'Additional qualifications', true);
-    data[key] = other.map((c) => c.text).join('\n');
+    const values = (data[key] || '').split('\n').filter(Boolean);
+    for (const c of other)
+      if (!values.some((v) => v.toLowerCase() === c.text.trim().toLowerCase()))
+        values.push(c.text.trim());
+    data[key] = values.join('\n');
   }
   return data;
 }
@@ -206,7 +251,7 @@ export function quickTitle(data, plan) {
   const p = data.personalInfo || data.personalDetails || {};
   const name = p.name || [p.firstName, p.lastName].filter(Boolean).join(' ');
   return (
-    [name || 'Resume', plan.role, plan.company].filter(Boolean).join(' - ').slice(0, 116) +
+    [name || 'Resume', plan.role, plan.company].filter(Boolean).join(' - ').slice(0, 109) +
     (plan.role || plan.company ? '' : ' - Tailored')
   );
 }

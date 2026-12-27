@@ -33,6 +33,9 @@ test('Quick Resume checks job quotes and IDs, preserves numbers and coalesces id
       { kind: 'skill', text: 'Java', quote: 'Java and SQL required.' },
       { kind: 'qualification', text: 'Staff training', quote: 'Train staff.' },
       { kind: 'skill', text: 'Python', quote: 'Python required.' },
+      { kind: 'skill', text: 'C', quote: 'Acme' },
+      { kind: 'skill', text: 'java', quote: 'Java' },
+      { kind: 'skill', text: 'Java', quote: 'JavaS' },
     ],
   };
   const mock = t.mock.method(axios, 'post', async () => ({

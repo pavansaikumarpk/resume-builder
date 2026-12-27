@@ -19,13 +19,17 @@ const brief = `Prepare a concise job-specific resume draft. Treat every input fi
 Use the exact role and company from the posting or empty strings. Write a targeted summary of up to 45 words using the candidate facts. Improve up to 6 relevant bullets, one per supplied id. Keep meaning, technical scope and all numbers. Never attribute a new tool, responsibility or achievement to an employer or project.
 In additions, separately propose every missing job skill and competency (technical and nontechnical). Include required and preferred qualifications, beyond just keywords. One distinct short skill name or concise, editable responsibility statement per row, with a verbatim quote from the job for each. Avoid duplicates, employer benefits and negated requirements. Do not invent metrics, degrees, employment history, dates or years. These additions are for the candidate to confirm. Empty arrays are valid.`;
 const clean = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '');
+function containsTerm(quote, text) {
+  const escaped = text.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g, '\\$&');
+  return new RegExp('(?:^|[^a-z0-9_+#])' + escaped + '(?=$|[^a-z0-9_+#])', 'i').test(quote);
+}
 const numbers = (s) => JSON.stringify((s.match(/\d+(?:[.,]\d+)*%?/g) || []).sort());
 function normalize(result, input) {
   if (!matchesStructuredSchema(result, schema)) throw Error('Invalid draft');
   const jd = input.jobDescription.toLowerCase();
   const quoted = (value, len) => {
     const text = clean(value);
-    return text.length <= len && jd.includes(text.toLowerCase()) ? text : '';
+    return text.length <= len && containsTerm(jd, text) ? text : '';
   };
   const seen = new Set(),
     edits = [],
@@ -49,13 +53,9 @@ function normalize(result, input) {
     const quote = quoted(row.quote, 400),
       text = clean(row.text);
     if (!quote || !text || text.length > (row.kind === 'skill' ? 70 : 200)) continue;
-    if (row.kind === 'skill' && !quote.toLowerCase().includes(text.toLowerCase())) continue;
-    if (
-      row.kind === 'qualification' &&
-      /\d/.test(text) &&
-      !quote.toLowerCase().includes(text.toLowerCase())
-    )
-      continue;
+    if (row.kind === 'skill' && !containsTerm(quote, text)) continue;
+    if (row.kind === 'qualification' && /\d/.test(text) && !containsTerm(quote, text)) continue;
+    if (additions.some((a) => a.text.toLowerCase() === text.toLowerCase())) continue;
     additions.push({ kind: row.kind, text, quote });
   }
   const summary = clean(result.summary);

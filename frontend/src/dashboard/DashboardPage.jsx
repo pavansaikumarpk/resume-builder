@@ -17,11 +17,12 @@ export default function DashboardPage() {
 
   useEffect(() => { fetchResumes(); }, [fetchResumes]);
 
-  const handleCreateNew = async () => {
+  const handleCreateNew = async (quickStart=false) => {
+    if(isCreating)return;
     try {
       setIsCreating(true);
       const { data } = await api.post('/resume', { title: 'Untitled Resume', resumeData: {} });
-      navigate(`/workspace/${data._id}`);
+      navigate(`/workspace/${data._id}`,{state:{quickStart}});
     } catch (err) {
       console.error(err);
       alert('Failed to create resume.');
@@ -79,7 +80,7 @@ export default function DashboardPage() {
               <h1 className="text-3xl sm:text-4xl font-bold tracking-[-0.03em] text-slate-950">Your resumes</h1>
               <p className="mt-2 text-sm text-slate-500">Pick up where you left off or start a new application.</p>
             </div>
-            <button onClick={handleCreateNew} disabled={isCreating} className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors shadow-sm disabled:opacity-60">
+            <button onClick={()=>handleCreateNew()} disabled={isCreating} className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors shadow-sm disabled:opacity-60">
               {isCreating ? <Loader2 size={16} className="animate-spin" /> : <Plus size={17} />}
               {isCreating ? 'Creating...' : 'New resume'}
             </button>
@@ -94,19 +95,20 @@ export default function DashboardPage() {
           <div className="bg-white border border-blue-100 rounded-2xl p-6 sm:p-12 text-center shadow-[0_12px_35px_rgba(37,99,235,0.06)]">
             <div className="w-12 h-12 mx-auto rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4"><FileText size={22} /></div>
             <h2 className="font-semibold text-slate-800">No resumes yet</h2>
-            <p className="text-sm text-slate-500 mt-1 mb-5">Create your first resume to get started.</p>
-            <button onClick={handleCreateNew} className="px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">Create resume</button>
+            <p className="text-sm text-slate-500 mt-1 mb-5">Create a resume, then import a PDF from your phone or enter your details.</p>
+            <button type="button" disabled={isCreating} onClick={()=>handleCreateNew(true)} className="lg:hidden block w-full min-h-12 mb-3 px-3 rounded-lg bg-cyan-700 text-white text-sm font-semibold">Quick Resume from PDF</button>
+            <button disabled={isCreating} onClick={()=>handleCreateNew()} className="px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700">Create resume</button>
           </div>
         ) : (
           <div className="bg-white border border-blue-100 rounded-2xl overflow-hidden shadow-[0_12px_35px_rgba(37,99,235,0.06)]">
-            <div className="hidden sm:grid grid-cols-[1fr_160px_120px] gap-4 px-5 py-3 bg-[#f8fbff] border-b border-blue-100 text-[11px] font-bold text-slate-400 uppercase tracking-[0.12em]">
+            <div className="hidden lg:grid grid-cols-[1fr_160px_120px] gap-4 px-5 py-3 bg-[#f8fbff] border-b border-blue-100 text-[11px] font-bold text-slate-400 uppercase tracking-[0.12em]">
               <span>Resume</span><span>Last edited</span><span />
             </div>
             {resumes.map((resume, index) => {
               const isOpening = openingId === resume._id;
               const isEditingTitle = editingId === resume._id;
               return (
-                <div key={resume._id} className={`grid grid-cols-1 sm:grid-cols-[1fr_160px_120px] gap-3 sm:gap-4 items-center px-5 py-4 ${index > 0 ? 'border-t border-blue-50' : ''} hover:bg-blue-50/30 transition-colors`}>
+                <div key={resume._id} className={`grid grid-cols-1 lg:grid-cols-[1fr_160px_120px] gap-3 sm:gap-4 items-center px-5 py-4 ${index > 0 ? 'border-t border-blue-50' : ''} hover:bg-blue-50/30 transition-colors`}>
                   <div className="min-w-0 flex items-center gap-3">
                     <div className="w-10 h-10 rounded-lg border border-blue-100 bg-blue-50 flex items-center justify-center text-blue-600 shrink-0"><FileText size={18} /></div>
                     <div className="min-w-0">
@@ -121,12 +123,13 @@ export default function DashboardPage() {
                       <p className="sm:hidden mt-1 flex items-center gap-1.5 text-xs text-slate-400"><Clock size={11} /> {new Date(resume.updatedAt).toLocaleDateString()}</p>
                     </div>
                   </div>
-                  <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-500"><Clock size={13} /> {new Date(resume.updatedAt).toLocaleDateString()}</div>
-                  <div className="flex items-center justify-end gap-2">
-                    <button onClick={() => handleOpenResume(resume._id)} disabled={openingId !== null} className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-60">
+                  <div className="hidden lg:flex items-center gap-1.5 text-xs text-slate-500"><Clock size={13} /> {new Date(resume.updatedAt).toLocaleDateString()}</div>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <button type="button" disabled={openingId!==null} className="lg:hidden flex-1 min-h-11 rounded-lg text-sm font-semibold bg-cyan-700 text-white disabled:opacity-60" onClick={()=>{setOpeningId(resume._id);navigate('/workspace/'+resume._id,{state:{quickStart:true}})}}>Quick Resume</button>
+                    <button onClick={() => handleOpenResume(resume._id)} disabled={openingId !== null} className="inline-flex items-center justify-center gap-1.5 min-h-11 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 disabled:opacity-60">
                       {isOpening ? <Loader2 size={14} className="animate-spin" /> : <FileEdit size={14} />}{isOpening ? 'Opening' : 'Open'}
                     </button>
-                    <button onClick={(e) => { e.stopPropagation(); deleteResume(resume._id); }} className="p-2 text-slate-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Delete resume"><Trash2 size={15} /></button>
+                    <button onClick={(e) => { e.stopPropagation(); deleteResume(resume._id); }} className="p-3 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="Delete resume"><Trash2 size={15} /></button>
                   </div>
                 </div>
               );

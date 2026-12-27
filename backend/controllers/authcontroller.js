@@ -121,6 +121,7 @@ const googleAuth = async (req, res) => {
             return res.status(401).json({ message: 'Google account email could not be verified.' });
         }
 
+        let newAccount=false;
         let user = await User.findOne({ googleSubject: subject });
         if (!user) {
             const existing = await User.findOne({ email }).select('+googleSubject');
@@ -137,11 +138,13 @@ const googleAuth = async (req, res) => {
                 );
                 if (!user) return res.status(409).json({message:'Sign-in conflict. Please try again.'});
             } else {
+                newAccount=true;
                 user = await User.create({username:name.length>=2?name:'Google User',email,googleSubject:subject,authProvider:'google'});
             }
         }
 
         return res.status(200).json({
+            newAccount,
             _id: user._id,
             username: user.username,
             email: user.email,

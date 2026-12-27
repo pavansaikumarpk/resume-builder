@@ -1,12 +1,14 @@
 import {useEffect,useRef} from 'react';
 import {useLocation} from 'react-router-dom';
 import {routeEvent} from '../utils/telemetryRules.js';
-import {reportEvent} from '../utils/telemetry.js';
+import {getToken} from '../utils/sessionStorage.js';
+import {reportEvent,funnel} from '../utils/telemetry.js';
 
 export function ExperienceTelemetry(){
  const location=useLocation();
  const lastRoute=useRef(null),loadReported=useRef(false);
  useEffect(()=>{
+  if(!getToken()&&['/','/check','/signup'].includes(location.pathname))funnel('visit');
   const event=routeEvent(location.pathname);
   if(event&&lastRoute.current!==location.key+':'+event){lastRoute.current=location.key+':'+event;reportEvent(event);}
  },[location.key,location.pathname]);

@@ -4,6 +4,7 @@ const schema=new mongoose.Schema({
  source:{type:String,required:true},
  rating:{type:Number,default:null,min:1,max:5},
  category:{type:String,default:null},
+ quoteConsent:{type:Boolean,default:false},
  note:{type:String,default:'',maxlength:500},
  device:{type:String,required:true},
  browser:{type:String,required:true},

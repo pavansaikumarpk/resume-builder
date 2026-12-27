@@ -2,10 +2,21 @@ import {useEffect,useRef} from 'react';
 import {useLocation} from 'react-router-dom';
 import {routeEvent} from '../utils/telemetryRules.js';
 import {getToken} from '../utils/sessionStorage.js';
-import {reportEvent,funnel} from '../utils/telemetry.js';
+import {reportEvent,funnel,downloaded} from '../utils/telemetry.js';
 
 export function ExperienceTelemetry(){
  const location=useLocation();
+ // Capture a PDF action from any workspace exporter, including dialog portals.
+ // No filename, URL, link text or account identifier leaves this handler.
+ useEffect(()=>{
+  if(!location.pathname.startsWith('/workspace/'))return;
+  const handle=event=>{
+   const link=event.target.closest?.('a[download]');
+   if(link?.protocol==='blob:'&&/\.pdf$/i.test(link.download))downloaded();
+  };
+  document.addEventListener('click',handle,true);
+  return()=>document.removeEventListener('click',handle,true);
+ },[location.pathname]);
  const lastRoute=useRef(null),loadReported=useRef(false);
  useEffect(()=>{
   if(!getToken()&&['/','/check','/signup'].includes(location.pathname))funnel('visit');

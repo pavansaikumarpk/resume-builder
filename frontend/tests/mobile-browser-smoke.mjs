@@ -210,6 +210,14 @@ async function guestJourney(){
   const [checklist]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download my checklist'}).click()]);
   assert.match(readFileSync(await checklist.path(),'utf8'),/Docker/);
   await page.getByRole('button',{name:'Clear text'}).click();
+  const doc=await context.newPage();
+  await doc.setContent('<p>Private fictional sample. Built Java services with PostgreSQL.</p>');
+  const buffer=await doc.pdf();
+  await doc.close();
+  await page.locator('input[type="file"]').setInputFiles({name:'private-sample.pdf',mimeType:'application/pdf',buffer});
+  await page.waitForFunction(()=>document.querySelector('textarea')?.value.includes('PostgreSQL'));
+  assert.ok(requests.every(r=>r.path==='/api/telemetry'&&!/Private fictional|PostgreSQL|private-sample|%PDF/.test(r.body||'')));
+  await page.getByRole('button',{name:'Clear text'}).click();
   await page.getByRole('button',{name:'Try sample text'}).click();
   await page.getByRole('button',{name:'Check matching terms'}).click();
   await page.getByText(/Maintain deployment pipelines/).last().waitFor();

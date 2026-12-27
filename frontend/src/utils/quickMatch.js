@@ -8,6 +8,10 @@ const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace
 function contains(text,alias){
  return new RegExp('(^|[^a-z0-9_.+#])'+escape(alias)+'(?=$|[^a-z0-9_+#])','i').test(text);
 }
+export function skillSourceLine(term,lines){
+ const aliases=TERMS.find(([name])=>name===term)?.[1]||[term.toLowerCase()];
+ return lines.find(line=>aliases.some(alias=>contains(normalize(line),alias)));
+}
 export function quickMatch(resume,jd){
  const source=normalize(resume).slice(0,100000),target=normalize(jd).slice(0,30000);
  const mentioned=[],notFound=[];

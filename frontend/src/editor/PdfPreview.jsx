@@ -51,7 +51,9 @@ function Page({doc,number,zoom,onError}) {
     className="block mx-auto mb-4 shadow-lg bg-white" style={{width:zoom?794:'100%',maxWidth:zoom?'none':880,aspectRatio:'595/842'}}/>;
 }
 
-export function PdfPreview({data,template,style,getBlob,zoom}) {
+export function PdfPreview({data,template,style,getBlob,zoom,onPages,delay=450}) {
+  const callback=useRef(onPages);
+  callback.current=onPages;
   // Own one worker per mounted preview. PDF.js releases each document
   // independently when an explicit worker is supplied to getDocument.
   const workerRef=useRef(null);
@@ -89,11 +91,11 @@ export function PdfPreview({data,template,style,getBlob,zoom}) {
       if(cancelled)return;
       load=pdfjs.getDocument({worker:renderer,data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false});
       const pdf=await load.promise;
-      if(!cancelled){setDoc(pdf);setPending(false);}
+      if(!cancelled){setDoc(pdf);setPending(false);callback.current?.(pdf.numPages);}
     }
-    const timer=setTimeout(()=>render().catch(()=>{if(!cancelled)setError(true);}),450);
+    const timer=setTimeout(()=>render().catch(()=>{if(!cancelled)setError(true);}),delay);
     return ()=>{cancelled=true;clearTimeout(timer);load?.destroy().catch(()=>{});};
-  },[data,template,style,getBlob]);
+  },[data,template,style,getBlob,delay]);
   if(error)return <p role="alert" className="p-4 text-center text-sm text-red-200">Preview unavailable. Prepare the PDF to open it directly.</p>;
   return <div className="p-3">
     <p role="status" className="pb-2 text-center text-xs text-zinc-300">

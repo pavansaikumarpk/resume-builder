@@ -39,7 +39,7 @@ function PointCard({point,applied,skipped,onApply,onSkip,disabled}){
  </article>;
 }
 
-export const AnalysisPanel=()=>{
+export const AnalysisPanel=({setQuick})=>{
  const jd=useResumeStore(s=>s.targetJD),setJD=useResumeStore(s=>s.setTargetJD);
  const resume=useResumeStore(s=>s.activeResume?.resumeData);
  const evidence=useMemo(()=>resumeEvidence(resume),[resume]);
@@ -49,6 +49,12 @@ export const AnalysisPanel=()=>{
  const generate=useResumeStore(s=>s.generateRecommendations),reset=useResumeStore(s=>s.clearGeneratedBullets);
  const apply=useResumeStore(s=>s.applyReviewChange),undo=useResumeStore(s=>s.undoReviewChange),skip=useResumeStore(s=>s.toggleReviewDismissed);
  const [filter,setFilter]=useState('pending'),[localError,setLocalError]=useState(''),[revision,setRevision]=useState(0);
+ const openQuick=()=>{
+   const {activeResume,documentStyle}=useResumeStore.getState();
+   if(!activeResume||!evidence.trim())return setLocalError('Add resume details first.');
+   setLocalError('');
+   setQuick({source:activeResume,style:documentStyle,jd:jd.trim()});
+ };
  const items=result?.items||[];
  const applied=new Set(session?.history?.map(h=>h.id)||[]),skipped=new Set(session?.dismissed||[]);
  const pending=items.filter(p=>p.action!=='keep'&&!applied.has(p.id)&&!skipped.has(p.id)).length;
@@ -82,10 +88,13 @@ export const AnalysisPanel=()=>{
      {error&&!loading&&<FeedbackPanel source="ai_error" initialCategory="ai_quality" label="Report an AI problem" question="What went wrong with the review?"/>}
      {!result&&<>
        <label htmlFor="target-jd" className="flex items-center gap-2 text-xs font-semibold"><Target size={14}/> Target job description</label>
-       <textarea id="target-jd" value={jd} onChange={e=>setJD(e.target.value)} disabled={loading} maxLength={30000} rows={11} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-base sm:text-sm leading-relaxed"/>
+       <textarea id="target-jd" value={jd} onChange={e=>setJD(e.target.value)} disabled={loading} maxLength={30000} rows={7} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-base sm:text-sm leading-relaxed"/>
        <p className="text-right text-[11px] text-zinc-500">{jd.length.toLocaleString()} / 30,000</p>
        {jd.trim().length>=20&&match.total>0&&<details className={box}><summary className="cursor-pointer text-xs font-semibold text-slate-700">Instant technical match · {match.mentioned.length}/{match.total} terms found</summary><div className="mt-2"><QuickMatchResult match={match}/></div></details>}
-       <button type="button" onClick={start} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm flex justify-center gap-2 items-center disabled:opacity-50">{loading?<Loader2 size={16} className="animate-spin"/>:<Sparkles size={16}/>} {loading?'Analyzing role and tailoring…':'Tailor for this job'}</button>
+       <button type="button" onClick={openQuick} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm disabled:opacity-50">Quick Resume</button>
+       <p className="text-xs text-zinc-600">Preview a complete draft with missing JD skills and qualifications included. Edit or remove them before saving a copy.</p>
+       <h3 className="border-t pt-3 font-semibold text-sm">Advanced tailoring</h3>
+       <button type="button" onClick={start} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl border border-cyan-700 text-cyan-800 font-semibold py-3 text-sm flex justify-center gap-2 items-center disabled:opacity-50">{loading?<Loader2 size={16} className="animate-spin"/>:<Sparkles size={16}/>} {loading?'Analyzing role and tailoring…':'Tailor for this job'}</button>
        <div role="status" className={box+' text-xs text-zinc-600 leading-relaxed'}>{loading?'The AI is interpreting the employer and role, comparing hiring priorities with your resume, and checking proposed improvements. You can still view your resume. No changes will be made until you choose them.':'Get stronger job-specific points, missing skill suggestions, and optional ideas for measurable achievements. Keep good points automatically, replace weaker ones, or choose to remove redundant content. Your resume stays editable throughout.'}</div>
      </>}
      {result&&<>

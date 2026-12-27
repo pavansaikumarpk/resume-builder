@@ -1,0 +1,66 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const axios = require('axios');
+process.env.GROQ_API_KEY = 'test-only';
+const { quickResume } = require('../controllers/ai-controller');
+const jobDescription = 'Acme needs an Engineer. Java and SQL required. Train staff.';
+const body = { jobDescription, context: 'Developer', points: [{ id: 'p1', text: 'Built 3 APIs' }] };
+async function run(user, values = body) {
+  const res = {
+    code: 200,
+    status(code) {
+      this.code = code;
+      return this;
+    },
+    json(result) {
+      this.result = result;
+    },
+  };
+  await quickResume({ body: values, user: { _id: user } }, res);
+  return res;
+}
+test('Quick Resume checks job quotes and IDs, preserves numbers and coalesces identical requests per account', async (t) => {
+  const supplied = {
+    role: 'Engineer',
+    company: 'Acme',
+    summary: 'API developer',
+    edits: [
+      { id: 'p2', text: 'Unknown' },
+      { id: 'p1', text: 'Delivered 40 APIs' },
+      { id: 'p1', text: 'Delivered 3 APIs' },
+    ],
+    additions: [
+      { kind: 'skill', text: 'Java', quote: 'Java and SQL required.' },
+      { kind: 'qualification', text: 'Staff training', quote: 'Train staff.' },
+      { kind: 'skill', text: 'Python', quote: 'Python required.' },
+    ],
+  };
+  const mock = t.mock.method(axios, 'post', async () => ({
+    data: { choices: [{ message: { content: JSON.stringify(supplied) } }] },
+  }));
+  const [a, b] = await Promise.all([run('one'), run('one')]);
+  assert.equal(a.code, 200);
+  assert.deepEqual(a.result, b.result);
+  assert.deepEqual(a.result.edits, supplied.edits.slice(-1));
+  assert.deepEqual(a.result.additions, supplied.additions.slice(0, 2));
+  await run('one');
+  assert.equal(mock.mock.callCount(), 1);
+  await run('two');
+  await run('one', { ...body, context: 'Analyst' });
+  assert.equal(mock.mock.callCount(), 3);
+});
+test('Bad inputs and oversized prompts do not reach Groq', async (t) => {
+  const mock = t.mock.method(axios, 'post', async () => {
+    throw Error();
+  });
+  assert.equal((await run('invalid', { ...body, points: [...body.points, ...body.points] })).code, 400);
+  assert.equal((await run('invalid', { ...body, jobDescription: 'abc'.repeat(7000) })).code, 413);
+  assert.equal(mock.mock.callCount(), 0);
+});
+test('Provider rejection triggers local fallback without a second request', async (t) => {
+  const mock = t.mock.method(axios, 'post', async () => {
+    throw { response: { status: 400, data: { error: { code: 'json_validate_failed' } } } };
+  });
+  assert.equal((await run('rejected')).code, 503);
+  assert.equal(mock.mock.callCount(), 1);
+});

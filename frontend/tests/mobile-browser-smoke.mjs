@@ -215,6 +215,64 @@ async function guestJourney(){
  }finally{await browser.close();}
 }
 
+async function quickJourney(){
+ const browser=await chromium.launch({headless:true});
+ try {
+  const context=await browser.newContext({viewport:{width:390,height:800},acceptDownloads:true});
+  await context.addInitScript(user=>{localStorage.setItem('token',user.token);localStorage.setItem('userInfo',JSON.stringify(user));},user);
+  const copyId='01234567890123456789abcf';
+  let saved,requests=0;
+  await context.route('**/api/**',r=>{
+   const req=r.request(),path=new URL(req.url()).pathname;
+   if(path.endsWith('/telemetry'))return r.fulfill({status:204});
+   if(path.endsWith('/ai/quick-resume')){
+    if(++requests===1)return r.fulfill({status:429,json:{}});
+    return r.fulfill({json:{success:true,role:'Backend Engineer',company:'Acme',summary:'API developer',edits:[{id:'p0',text:'Delivered APIs'}],additions:[{kind:'skill',text:'Java',quote:'Java and SQL required.'},{kind:'qualification',text:'Client onboarding',quote:'Manage client onboarding.'}]}});
+   }
+   if(path==='/api/resume'&&req.method()==='POST'){
+    saved={...req.postDataJSON(),_id:copyId};
+    return r.fulfill({status:201,json:saved});
+   }
+   return r.fulfill({json:path.endsWith(copyId)?saved:resume});
+  });
+  await context.route('https://**/*',r=>r.abort());
+  const page=await context.newPage();
+  page.setDefaultTimeout(12000);
+  page.on('pageerror',e=>console.error(e));
+  await page.goto(origin+'/workspace/'+id);
+  await page.getByRole('button',{name:'AI Tailor',exact:true}).click();
+  await page.getByLabel('Target job description').fill('Acme seeks a Backend Engineer. Java and SQL required. Manage client onboarding.');
+  const open=page.getByRole('button',{name:'Quick Resume',exact:true});
+  await open.click();
+  const dialog=page.getByRole('dialog',{name:'Quick Resume'});
+  await dialog.getByText(/AI unavailable/).waitFor();
+  assert.ok(await dialog.getByLabel('Keep Java').isChecked());
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await dialog.getByLabel('Close Quick Resume').click();
+  await open.click();
+  await dialog.getByText(/AI draft ready/).waitFor();
+  await page.setViewportSize({width:1280,height:850});
+  await dialog.locator('canvas[data-ready=true]').first().waitFor();
+  const download=dialog.getByRole('button',{name:'Download PDF'});
+  assert.ok(await download.isDisabled());
+  await dialog.getByLabel('Keep SQL').uncheck();
+  const confirm=dialog.getByLabel(/I confirm/);
+  await confirm.check();
+  await dialog.getByLabel('JD qualification wording').fill('Onboarded clients');
+  assert.ok(await download.isDisabled());
+  await confirm.check();
+  const [file]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.match(file.suggestedFilename(),/Backend_Engineer.*Acme.pdf$/);
+  assert.equal(readFileSync(await file.path()).subarray(0,5).toString(),'%PDF-');
+  await dialog.getByRole('button',{name:'Save a copy'}).click();
+  await page.waitForURL('**/workspace/'+copyId);
+  assert.equal(requests,2);
+  assert.equal(saved.resumeData.experience[0].description[0],'Delivered APIs');
+  assert.deepEqual(saved.resumeData.skills[0].items.map(x=>x.name),['Java']);
+  assert.ok(Object.values(saved.resumeData).includes('Onboarded clients'));
+  console.log('Quick Resume fallback, review, PDF and separate copy passed');
+ }finally{await browser.close();}
+}
 async function desktopJourney(){
  const browser=await chromium.launch({headless:true});
  try{
@@ -279,6 +337,7 @@ try{
  let ready=false;
  for(let i=0;i<100;i++){try{if((await fetch(origin)).ok){ready=true;break;}}catch{}await delay(100);}
  assert.ok(ready,'Preview server did not start');
+ await quickJourney();
  await mobileJourney(chromium,'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36 TwitterAndroid',320);
  await mobileJourney(webkit,'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Twitter for iPhone',390);
  await desktopJourney();

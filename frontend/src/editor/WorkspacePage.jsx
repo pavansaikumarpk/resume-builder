@@ -1,3 +1,4 @@
+import QuickResume from './QuickResume';
 import React, { useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useResumeStore } from '../store/useResumeStore';
@@ -10,6 +11,7 @@ import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 
 export default function WorkspacePage() {
   const { id } = useParams();
+  const [quick,setQuick]=React.useState(null);
   const navigate = useNavigate();
   const location=useLocation();
   const [showTailoredBanner,setShowTailoredBanner]=React.useState(true);
@@ -22,7 +24,7 @@ export default function WorkspacePage() {
   const selectMobileTab=tab=>{if(tab==='preview')setPreviewOpened(true);setMobileTab(tab);};
 
   useEffect(() => {
-    if (id) {fetchActiveResume(id);setShowTailoredBanner(true);setMobileTab('edit');setPreviewOpened(false);}
+    if (id) {setQuick(null);fetchActiveResume(id);setShowTailoredBanner(true);setMobileTab('edit');setPreviewOpened(false);}
   }, [id, fetchActiveResume]);
 
   useEffect(()=>{
@@ -92,6 +94,7 @@ export default function WorkspacePage() {
         </button>}
       </header>
 
+      {quick&&<QuickResume {...quick} close={()=>setQuick(null)}/>}
       {showTailoredBanner&&location.state?.tailoredFrom&&activeResume?._id===id&&<div role="status" className="shrink-0 flex flex-wrap items-center gap-2 border-b border-emerald-100 bg-emerald-50 px-4 py-2 text-xs text-emerald-900">
         <span className="font-semibold">Tailored resume ready.</span>
         <span>{location.state.tailoredChanges} changes applied · {location.state.tailoredReviewed} points reviewed. Edit or download your new copy.</span>
@@ -106,7 +109,7 @@ export default function WorkspacePage() {
           </nav>
           <div className="relative flex-1 min-h-0 overflow-hidden">
             <div className={mobileTab==='edit'?'absolute inset-0 overflow-auto':'hidden'}><EditorPanel/></div>
-            <div className={mobileTab==='tailor'?'absolute inset-0':'hidden'}><AnalysisPanel/></div>
+            <div className={mobileTab==='tailor'?'absolute inset-0':'hidden'}><AnalysisPanel setQuick={setQuick}/></div>
             {previewOpened&&<div className={mobileTab==='preview'?'absolute inset-0':'hidden'}><PreviewPanel mobile/></div>}
           </div>
         </div>:<PanelGroup direction="horizontal" autoSaveId="resumn-workspace-layout-v8">
@@ -124,7 +127,7 @@ export default function WorkspacePage() {
           >
             {/* 1. LEFT PANEL (ICE BLUE TINT) */}
             <div className="h-full bg-[#fbfdff] flex flex-col border-r border-zinc-100 relative z-10 shadow-[0_0_24px_rgba(0,0,0,0.02)]">
-              {isAiMode && <AnalysisPanel />}
+              {isAiMode && <AnalysisPanel setQuick={setQuick}/>}
             </div>
           </Panel>
 

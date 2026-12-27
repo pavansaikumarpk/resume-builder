@@ -43,7 +43,8 @@ const isRetryableGroqError = (error) => {
 
 const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, retries = 1) => {
   const { apiKey, baseUrl, models:configuredModels } = getAIConfig();
-  const models=options.preferBackup?[...configuredModels].reverse():configuredModels;
+  const ordered=options.preferBackup?[...configuredModels].reverse():configuredModels;
+  const models=options.singleAttempt?ordered.slice(0,1):ordered;
   let lastError;
   const structuredFailures=new Set();
 
@@ -100,7 +101,7 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
         return await requestModel(modelName);
       } catch (error) {
         lastError = error;
-        if (options.signal?.aborted) throw error;
+        if (options.singleAttempt || options.signal?.aborted) throw error;
         if(options.jsonSchema&&isStructuredProviderFailure(error)){
           structuredFailures.add(modelName);
           console.warn('Groq structured response rejected; trying the alternate model.',{model:modelName,schema:options.schemaName});
@@ -137,7 +138,7 @@ const callAIEngineWithRetry = async (prompt, systemInstruction, options = {}, re
 
   // Only use compatibility mode when both strict model requests failed for
   // structured generation specifically. Never retry auth, quota or invalid inputs.
-  if(options.jsonSchema&&structuredFailures.size===models.length&&!options.signal?.aborted){
+  if(!options.singleAttempt&&options.jsonSchema&&structuredFailures.size===models.length&&!options.signal?.aborted){
     try{
       const result=await requestModel(models.at(-1),true);
       if(options.providerState)options.providerState.useCompatibility=true;
@@ -737,4 +738,5 @@ const organizeSkills = async (req, res) => {
   }
 };
 
-module.exports = { magicTailor, optimizeBullet, organizeSkills };
+const quickResume = require('../utils/quickResume').quickHandler(callAIEngineWithRetry);
+module.exports = { magicTailor, optimizeBullet, organizeSkills, quickResume };

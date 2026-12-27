@@ -52,6 +52,14 @@ function Page({doc,number,zoom,onError}) {
 }
 
 export function PdfPreview({data,template,style,getBlob,zoom}) {
+  // Own one worker per mounted preview. PDF.js releases each document
+  // independently when an explicit worker is supplied to getDocument.
+  const workerRef=useRef(null);
+  useEffect(()=>()=>{
+    const worker=workerRef.current;
+    workerRef.current=null;
+    worker?.destroy();
+  },[]);
   const [doc,setDoc]=useState(null);
   const [error,setError]=useState(false);
   const [pending,setPending]=useState(true);
@@ -68,7 +76,18 @@ export function PdfPreview({data,template,style,getBlob,zoom}) {
       const bytes=await blob.arrayBuffer();
       if(cancelled)return;
       pdfjs.GlobalWorkerOptions.workerSrc=worker.default;
-      load=pdfjs.getDocument({data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false});
+      const renderer=workerRef.current ??= new pdfjs.PDFWorker();
+      try {
+        await renderer.promise;
+      } catch (error) {
+        if(workerRef.current===renderer){
+          workerRef.current=null;
+          renderer.destroy();
+        }
+        throw error;
+      }
+      if(cancelled)return;
+      load=pdfjs.getDocument({worker:renderer,data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false});
       const pdf=await load.promise;
       if(!cancelled){setDoc(pdf);setPending(false);}
     }

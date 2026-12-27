@@ -99,7 +99,7 @@ export const LoginPage = () => {
         </button>
       </form>
 
-      <div className="mt-3"><FeedbackPanel source="login" initialCategory="authentication" label={error?"Report a login problem":"Having trouble? Send feedback"} question="What went wrong with sign-in?"/></div>
+      <div className="mt-3"><a className="text-sm text-blue-700 underline" href="/#support">Contact support</a><FeedbackPanel source="login" initialCategory="authentication" label={error?"Report a login problem":"Having trouble? Send feedback"} question="What went wrong with sign-in?"/></div>
       <p className="mt-8 text-center text-sm font-medium text-slate-500">
         Don't have an account?{' '}
         <Link to="/signup" className="font-bold text-indigo-600 hover:text-indigo-800 transition-colors">

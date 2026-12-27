@@ -17,7 +17,7 @@ export default function FeedbackPanel({source='general',prompt=false,initiallyOp
  },[prompt]);
  function snooze(){snoozeFeedback(browserStorage());window.dispatchEvent(new Event('hr-feedback-snooze'));}
  function dismiss(){setOpen(false);if(prompt){snooze();setHidden(true);reportEvent('feedback_prompt_dismissed');}}
- function update(key,value){setForm(old=>({...old,[key]:value}));setError('');}
+ function update(key,value){setForm(old=>({...old,[key]:value,...(key==='note'?{quoteConsent:false}:{})}));setError('');}
  async function submit(e){
   e.preventDefault();if(pending.current||!canSubmitFeedback(form))return;
   pending.current=true;setSending(true);setError('');
@@ -48,8 +48,9 @@ export default function FeedbackPanel({source='general',prompt=false,initiallyOp
     </div>
     <div className="flex justify-between text-[10px] text-slate-500"><span>Not helpful</span><span>Very helpful</span></div>
     <label className="block text-xs font-medium text-slate-700">What could be better? (optional)<select value={form.category||''} onChange={e=>update('category',e.target.value||null)} className="mt-1 block w-full min-h-11 rounded-lg border border-slate-200 bg-white p-2 text-base sm:text-sm"><option value="">Choose a topic</option>{FEEDBACK_CATEGORIES.map(([value,text])=><option key={value} value={value}>{text}</option>)}</select></label>
-    <button type="button" onClick={()=>setDetails(x=>!x)} aria-expanded={details} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 min-h-9"><ChevronDown size={14}/>{details?'Hide comment':'Add a comment (optional)'}</button>
+    <button type="button" onClick={()=>{setDetails(x=>!x);update("quoteConsent",false)}} aria-expanded={details} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 min-h-9"><ChevronDown size={14}/>{details?'Hide comment':'Add a comment (optional)'}</button>
     {details&&<div><label className="block text-xs font-medium">Your feedback<textarea rows={3} maxLength={500} value={form.note} onChange={e=>update('note',e.target.value)} className="mt-1 block w-full rounded-lg border border-slate-200 p-2 text-base sm:text-sm" placeholder="What worked or what should change?"/></label><p className="text-[10px] text-slate-500 mt-1">Please don't include your resume, email, password or other private details. {form.note.length}/500</p></div>}
+   {details&&form.note.trim()&&<label className="flex gap-2 text-xs items-start"><input type="checkbox" checked={!!form.quoteConsent} onChange={e=>update('quoteConsent',e.target.checked)}/>HaveResume may publish my comment anonymously as a testimonial. (Optional)</label>}
    </fieldset>
    {error&&<p role="alert" className="text-xs text-red-700">{error}</p>}
    <button type="submit" disabled={sending||!canSubmitFeedback(form)} className="w-full min-h-11 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-45 flex justify-center items-center gap-2">{sending&&<Loader2 size={15} className="animate-spin"/>}{sending?'Sending…':'Send feedback'}</button>

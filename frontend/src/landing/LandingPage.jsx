@@ -1,114 +1,339 @@
-import React,{lazy,Suspense,useEffect,useRef,useState} from 'react';
+import Support from './Support';
+import React, { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Check, Menu, X } from 'lucide-react';
-const loadDemo=()=>import('./SampleDemo').then(m=>({default:m.SampleDemo}));
-const SampleDemo=lazy(loadDemo);
-function DeferredDemo(){
- const ref=useRef(null),[ready,setReady]=useState(false);
- useEffect(()=>{
-  if(!('IntersectionObserver' in window)){setReady(true);return;}
-  const observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){setReady(true);observer.disconnect();}},{rootMargin:'300px'});
-  if(ref.current)observer.observe(ref.current);
-  return()=>observer.disconnect();
- },[]);
- const teaser=<div className="rounded-2xl border border-blue-100 bg-white p-5 sm:p-8 space-y-3"><p className="text-xs font-semibold text-blue-600">SEE THE DIFFERENCE</p><h2 className="font-bold text-xl">Better wording, same facts.</h2><p className="text-xs text-slate-500">Original point</p><p className="rounded-lg bg-slate-50 p-3 text-sm">Worked on Python APIs for 20 users.</p><p className="text-xs text-emerald-700 font-semibold">Suggested improvement</p><p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Developed Python APIs supporting 20 users.</p><button type="button" onClick={()=>setReady(true)} className="text-sm font-semibold text-blue-700">Explore the interactive sample</button></div>;
- return <div ref={ref} id="sample-demo" className="scroll-mt-24 min-w-0">{ready?<Suspense fallback={teaser}><SampleDemo/></Suspense>:teaser}</div>;
-}
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  FileText,
+  LockKeyhole,
+  Menu,
+  MousePointerClick,
+  ScanText,
+  Sparkles,
+  X,
+} from 'lucide-react';
+import { reportEvent } from '../utils/telemetry';
+import '@fontsource-variable/dm-sans';
+import '@fontsource/instrument-serif/latin-400-italic.css';
+import './home.css';
 
-export const LandingPage = () => {
-  const [menuOpen, setMenuOpen] = React.useState(false);
-
+const SampleDemo = lazy(() => import('./SampleDemo').then((m) => ({ default: m.SampleDemo })));
+const examples = [
+  {
+    role: 'Backend engineer',
+    title: 'Library management system',
+    tools: 'Java, Spring Boot, MySQL, JUnit',
+    before:
+      'Worked on a library application. Used Java, Spring Boot and MySQL. Built book search and borrowing APIs and tested them with JUnit.',
+    lead: 'Built APIs',
+    after: ' for book search and borrowing with Java, Spring Boot and MySQL.',
+    second: 'Tested both endpoints with JUnit.',
+    why: 'Leads with the APIs and shows how you tested them.',
+  },
+  {
+    role: 'Data analyst',
+    title: 'Campus placement dashboard',
+    tools: 'SQL, Excel, Power BI',
+    before:
+      'Worked with placement data. Used SQL to find duplicate rows, cleaned the sheet in Excel and made department charts in Power BI.',
+    lead: 'Identified duplicate placement records',
+    after: ' with SQL and cleaned the source data in Excel.',
+    second: 'Compared departments in a Power BI dashboard.',
+    why: 'Shows the data problem before naming the tools.',
+  },
+  {
+    role: 'Marketing intern',
+    title: 'College festival outreach',
+    tools: 'Instagram, Canva, Google Sheets',
+    before:
+      'Helped with marketing for the festival. Made posters in Canva, posted on Instagram and kept a spreadsheet of registrations in Google Sheets.',
+    lead: 'Created Instagram posts',
+    after: ' in Canva to promote the college festival.',
+    second: 'Tracked event registrations in Google Sheets.',
+    why: 'Connects the creative work to the event and the follow-up.',
+  },
+];
+function Comparison() {
+  const [idx, choose] = useState(0),
+    [after, set] = useState(true);
+  const job = examples[idx];
   return (
-    <div className="min-h-screen bg-[#f7faff] text-slate-900 font-sans selection:bg-blue-100 selection:text-blue-900">
-      <header className="sticky top-0 z-40 border-b border-blue-100/80 bg-white/90 backdrop-blur-xl">
-        <nav className="max-w-6xl mx-auto h-[70px] px-5 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3 font-bold tracking-tight text-[20px] text-slate-950">
-            <img
-              src="/haveresume-mark.svg"
-              alt="haveResume"
-              className="w-10 h-10 object-contain"
-            />
-            <span>haveResume</span>
+    <section id="compare" className="comparison" aria-label="Interactive resume comparison">
+      <div className="jobbar">
+        <ScanText size={19} />
+        <select
+          aria-label="Example job"
+          value={idx}
+          onChange={(e) => {
+            choose(Number(e.target.value));
+            reportEvent('demo_role');
+          }}
+        >
+          {examples.map((x, i) => (
+            <option key={i} value={i}>
+              {x.role}
+            </option>
+          ))}
+        </select>
+        <ChevronDown size={16} />
+        <div className="toggle">
+          {['Before', 'After'].map((x, i) => (
+            <button
+              key={x}
+              aria-pressed={i === Number(after)}
+              onClick={() => {
+                set(!!i);
+                reportEvent('demo_compare');
+              }}
+            >
+              {x}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="sheet" aria-live="polite">
+        <div className="sheethead">
+          <strong>Aarav Rao</strong>
+          <span>Sample resume</span>
+        </div>
+        <p className="contact">Bengaluru, India &nbsp; / &nbsp; aarav@example.com</p>
+        <h3>Selected project</h3>
+        <h4>{job.title}</h4>
+        <ul>
+          {after ? (
+            <>
+              <li>
+                <mark>{job.lead}</mark>
+                {job.after}
+              </li>
+              <li>{job.second}</li>
+            </>
+          ) : (
+            <li>{job.before}</li>
+          )}
+        </ul>
+        <h3>Skills</h3>
+        <p>{job.tools}</p>
+      </div>
+      <div className="why">
+        <Sparkles size={18} />
+        <span>{after ? job.why : 'The original lists tasks. Select After to see the rewrite.'}</span>
+      </div>
+    </section>
+  );
+}
+const guides = [
+  ['student-resume-guide', 'Your first student resume'],
+  ['resume-with-no-experience', 'A resume with no work experience'],
+  ['resume-keyword-checker', 'Check resume keywords against a job'],
+  ['software-engineer-resume', 'Software engineering project examples'],
+  ['data-analyst-resume', 'Data analyst resume examples'],
+];
+export function LandingPage() {
+  React.useEffect(() => {
+    const canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    canonical.href = 'https://haveresume.com/';
+    document.head.append(canonical);
+    const target = document.getElementById(window.location.hash.slice(1));
+    let active = true;
+    if (target)
+      (document.fonts?.ready || Promise.resolve()).then(() => {
+        if (active) target.scrollIntoView();
+      });
+    return () => {
+      active = false;
+      canonical.remove();
+    };
+  }, []);
+  const [menu, show] = useState(false),
+    [demo, open] = useState(false);
+  return (
+    <div className="home">
+      <header>
+        <nav className="wrap">
+          <Link to="/" className="brand">
+            <img src="/haveresume-mark.svg" alt="" width="33" height="33" />
+            haveResume
           </Link>
-
-          <div className="hidden md:flex items-center gap-7 text-[13px] font-medium text-slate-600">
-            <Link to="/check" className="hover:text-blue-600">Free resume check</Link><a href="#sample-demo" className="hover:text-blue-600">Try a sample</a>
-            <Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link>
-            <Link to="/signup" className="px-4 py-2.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-colors shadow-sm">Sign up</Link>
+          <div
+            id="site-links"
+            className={menu ? 'navlinks showing' : 'navlinks'}
+            onClick={() => show(false)}
+          >
+            <a href="#compare">Live example</a>
+            <a href="#pricing">Pricing</a>
+            <a href="#guides">Guides</a>
+            <a href="#support">Support</a>
           </div>
-
-          <button onClick={() => setMenuOpen(!menuOpen)} className="md:hidden p-2 text-slate-600" aria-label="Toggle menu">
-            {menuOpen ? <X size={21} /> : <Menu size={21} />}
+          <Link to="/login" className="login">
+            Sign in
+          </Link>
+          <Link to="/signup" className="start">
+            Get started free <ArrowRight size={16} />
+          </Link>
+          <button
+            className="hamburger"
+            aria-label="Menu"
+            aria-controls="site-links"
+            aria-expanded={menu}
+            onClick={() => show(!menu)}
+          >
+            {menu ? <X /> : <Menu />}
           </button>
         </nav>
-        {menuOpen && (
-          <div className="md:hidden border-t border-blue-100 bg-white px-5 py-4 space-y-4">
-            <Link to="/check" className="block text-sm text-slate-600">Free resume check</Link><a href="#sample-demo" onClick={() => setMenuOpen(false)} className="block text-sm text-slate-600">Try a sample</a>
-            <Link to="/login" onClick={() => setMenuOpen(false)} className="block text-sm text-slate-600">Sign in</Link>
-            <Link to="/signup" onClick={() => setMenuOpen(false)} className="block w-full text-center py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold">Sign up</Link>
-          </div>
-        )}
       </header>
-
       <main>
-        <section className="relative overflow-hidden">
-          <div className="absolute -top-32 -left-32 w-[500px] h-[500px] rounded-full bg-blue-100/60 blur-3xl pointer-events-none" />
-          <div className="absolute top-16 -right-40 w-[520px] h-[520px] rounded-full bg-sky-100/70 blur-3xl pointer-events-none" />
-          <div className="max-w-6xl mx-auto px-4 sm:px-5 pt-10 pb-12 lg:pt-20 lg:pb-20 relative">
-            <div className="grid lg:grid-cols-[0.85fr_1.15fr] gap-10 lg:gap-12 items-center">
-              <div>
-                <p className="text-[11px] font-bold tracking-[0.18em] text-blue-600 mb-5">BUILT FOR YOUR NEXT APPLICATION</p>
-                <h1 className="text-[34px] sm:text-5xl lg:text-[56px] font-bold tracking-[-0.045em] leading-[1.04] text-slate-950">
-                  Tailor your resume.<br /><span className="text-blue-600">Apply with confidence.</span>
-                </h1>
-                <p className="mt-6 max-w-xl text-[17px] leading-8 text-slate-600">Turn college projects and experience into stronger, job-specific resume points. Compare AI suggestions, keep what is accurate, and export an ATS-friendly PDF.</p>
-                <div className="mt-8 flex flex-wrap gap-3">
-                  <Link to="/check" className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 shadow-sm">Check my resume <ArrowRight size={17} /></Link>
-                  <Link to="/signup" className="inline-flex items-center justify-center px-5 py-3.5 rounded-lg border border-blue-200 bg-white text-blue-700 font-semibold hover:bg-blue-50">Build my resume</Link>
-                </div>
-                <p className="mt-2 text-xs text-slate-500">Free local keyword check, no account needed. <a href="#sample-demo" className="underline text-blue-700">Try the interactive sample.</a></p>
-                <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-slate-500">
-                  <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> ATS-friendly</span>
-                  <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> Clean templates</span>
-                  <span className="flex items-center gap-1.5"><Check size={14} className="text-blue-600" /> PDF export</span>
+        <div className="wrap showcase">
+          <div className="intro">
+            <p className="kicker">
+              <span /> Free resume builder
+            </p>
+            <h1>
+              One resume.
+              <br />
+              <em>Tailored to the job.</em>
+            </h1>
+            <p className="introcopy">
+              Paste a job description. See which skills match, turn your projects into sharper bullet
+              points, and export a clean PDF.
+            </p>
+            <div className="ctas">
+              <Link className="primary" to="/check">
+                Check my resume <ArrowRight size={19} />
+              </Link>
+              <Link className="secondary" to="/signup">
+                Build a resume
+              </Link>
+            </div>
+            <p className="fine">
+              <LockKeyhole size={14} /> The check runs in your browser. No signup needed.
+            </p>
+          </div>
+          <Comparison />
+        </div>
+        <div className="benefits">
+          <div className="wrap">
+            {[
+              [ScanText, 'Check the fit', 'Compare your wording with the posting.'],
+              [MousePointerClick, 'Choose every edit', 'Review and change AI suggestions.'],
+              [FileText, 'Export a PDF', 'Download without a payment step.'],
+            ].map(([Icon, title, text]) => (
+              <div key={title}>
+                <Icon />
+                <div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
                 </div>
               </div>
-
-              <DeferredDemo />
-
+            ))}
+          </div>
+        </div>
+        <section className="wrap deep" id="sample-demo">
+          <div>
+            <p className="kicker">Interactive walkthrough</p>
+            <h2>Try the editor on a sample.</h2>
+            <p>
+              Choose between rewrites, remove a repeated point and undo any change. The fictional resume
+              updates as you go.
+            </p>
+          </div>
+          <button className="secondary" aria-expanded={demo} onClick={() => open(!demo)}>
+            {demo ? 'Close walkthrough' : 'Try the sample'}
+            <ChevronDown size={18} />
+          </button>
+          {demo && (
+            <div className="walk">
+              <Suspense fallback={<p role="status">Loading editor…</p>}>
+                <SampleDemo />
+              </Suspense>
+            </div>
+          )}
+        </section>
+        <section className="pricing" id="pricing">
+          <div className="wrap pair">
+            <div>
+              <p className="kicker">Pricing</p>
+              <h2>
+                Free to build.
+                <br />
+                <em>Free to download.</em>
+              </h2>
+              <p>
+                HaveResume currently costs ₹0. No card or subscription is required. AI requests have
+                usage limits and may be temporarily unavailable.
+              </p>
+            </div>
+            <div className="plan">
+              <h3>What’s included</h3>
+              {[
+                'Guest keyword check without an account',
+                'Resume builder, templates and PDF import with signup',
+                'AI suggestions you can edit or skip',
+                'PDF downloads without a checkout',
+              ].map((text) => (
+                <p key={text}>
+                  <Check size={18} />
+                  {text}
+                </p>
+              ))}
+              <Link className="primary" to="/signup">
+                Create a free account <ArrowRight size={18} />
+              </Link>
             </div>
           </div>
         </section>
-        <section aria-labelledby="how-it-works" className="border-t border-blue-100 bg-white">
-          <div className="max-w-6xl mx-auto px-5 py-14 lg:py-20">
-            <h2 id="how-it-works" className="text-3xl font-bold tracking-tight text-slate-950">How haveResume works</h2>
-            <p className="mt-3 text-slate-600">A simpler way to prepare resumes for different job descriptions, without starting over each time.</p>
-            <ol className="mt-8 grid gap-6 md:grid-cols-3">
-              {[
-                ['Add your experience', 'Build a resume with your education, skills, projects and work experience.'],
-                ['Tailor to the role', 'Paste a job description and review AI suggestions. Keep only changes that accurately reflect your experience.'],
-                ['Download your PDF', 'Choose a clean resume template, review the finished document and export it.'],
-              ].map(([title, description], index) => (
-                <li key={title} className="rounded-xl border border-blue-100 bg-slate-50 p-6">
-                  <span className="text-sm font-semibold text-blue-600">Step {index + 1}</span>
-                  <h3 className="mt-2 text-lg font-semibold text-slate-950">{title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">{description}</p>
-                </li>
-              ))}
-            </ol>
-            <Link to="/signup" className="mt-8 inline-flex items-center gap-2 font-semibold text-blue-700 hover:text-blue-900">Start building your resume <ArrowRight size={17} /></Link>
+        <section className="wrap pair" id="guides">
+          <div>
+            <p className="kicker">Resume guides</p>
+            <h2>Start with an example.</h2>
+            <p>Find the strongest evidence in your coursework, projects and internships.</p>
+          </div>
+          <div>
+            {guides.map(([path, text]) => (
+              <a className="guide" key={path} href={'/' + path + '.html'}>
+                {text}
+                <ArrowRight size={17} />
+              </a>
+            ))}
           </div>
         </section>
-        <section aria-labelledby="student-guide" className="border-t border-blue-100 bg-[#f7faff]">
-          <div className="max-w-6xl mx-auto px-5 py-12">
-            <h2 id="student-guide" className="text-2xl font-bold tracking-tight text-slate-950">Applying for your first job or internship?</h2>
-            <p className="mt-3 max-w-2xl text-slate-600 leading-7">Learn how to structure a student resume, describe your projects and tailor your experience to the role without inventing qualifications.</p>
-            <a href="/student-resume-guide.html" className="mt-5 inline-flex items-center gap-2 font-semibold text-blue-700 hover:text-blue-900">Read the student resume guide <ArrowRight size={17} /></a>
+        <section className="wrap pair support">
+          <div>
+            <p className="kicker">Behind HaveResume</p>
+            <h2>Built by Sai.</h2>
+            <p>
+              I built HaveResume to help students spend less time rewriting the same resume for each
+              application. Tell me where you got stuck or what helped.
+            </p>
+            <Link to="/feedback" className="guide">
+              Share anonymous feedback <ArrowRight size={17} />
+            </Link>
+            <h3 className="mt-8">Who sees your resume?</h3>
+            <p>
+              The guest check stays on this device. Your saved resumes are private by default. Anyone
+              with a public link you enable can read the shared details.
+            </p>
+            <p>
+              AI tools and PDF import can send relevant text to an external provider, including Groq.
+              Leave out confidential information.
+            </p>
+            <a className="guide" href="/privacy.html">
+              Privacy and data use <ArrowRight size={17} />
+            </a>
           </div>
+          <Support />
         </section>
       </main>
-
-      <footer className="border-t border-blue-100 bg-white"><div className="max-w-6xl mx-auto px-5 py-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-sm text-slate-400"><span>© {new Date().getFullYear()} haveResume.</span><div className="flex flex-wrap gap-4"><Link to="/feedback" className="hover:text-blue-600">Give feedback</Link><a href="/privacy.html" className="hover:text-blue-600">Privacy &amp; data use</a><Link to="/login" className="hover:text-blue-600 transition-colors">Sign in</Link></div></div></footer>
+      <footer>
+        <div className="wrap">
+          <strong>haveResume</strong>
+          <a href="/privacy.html">Privacy</a>
+          <Link to="/feedback">Feedback</Link>
+          <a href="/campus.html">For placement teams</a>
+        </div>
+      </footer>
     </div>
   );
-};
+}

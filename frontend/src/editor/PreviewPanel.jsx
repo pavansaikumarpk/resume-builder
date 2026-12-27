@@ -114,7 +114,7 @@ export const PreviewPanel = ({mobile=false}) => {
             {exportError&&<p role="alert" className="text-xs text-red-200 p-1">{exportError}</p>}
             {exported&&exportMatches(exported.version)&&<div className="flex flex-wrap gap-2 items-center rounded-lg bg-zinc-900 p-2 text-xs text-zinc-200">
               <span>PDF ready.</span>
-              <a className="rounded-md bg-indigo-600 px-3 py-2 font-semibold text-white" href={exported.url} download={exported.filename} onClick={()=>reportEvent('pdf_download_click')}>Save PDF</a>
+              <a className="rounded-md bg-indigo-600 px-3 py-2 font-semibold text-white" href={exported.url} download={exported.filename} >Save PDF</a>
               <a className="underline px-2 py-2" href={exported.url} target="_blank" rel="noopener noreferrer">Open exact PDF</a>
               <span className="text-zinc-400">Prepare again after editing.</span>
             </div>}

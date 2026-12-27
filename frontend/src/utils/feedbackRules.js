@@ -16,5 +16,5 @@ export function canSubmitFeedback({rating,category,note}){
  return (Number.isInteger(rating)&&rating>=1&&rating<=5)||FEEDBACK_CATEGORIES.some(([id])=>id===category)||!!note?.trim();
 }
 export function submissionPayload(source,form,id,context){
- return {submissionId:id,source:FEEDBACK_SOURCES.includes(source)?source:'general',rating:form.rating,category:form.category,note:form.note.trim().slice(0,500),device:context.device,browser:context.browser};
+ return {...(form.quoteConsent===true&&form.note.trim()?{quoteConsent:true}:{}),submissionId:id,source:FEEDBACK_SOURCES.includes(source)?source:'general',rating:form.rating,category:form.category,note:form.note.trim().slice(0,500),device:context.device,browser:context.browser};
 }

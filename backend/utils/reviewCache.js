@@ -1,6 +1,11 @@
 const {createHash,randomBytes}=require('node:crypto');
 // Process-local, bounded, user-isolated and short-lived; no persisted resume
 // data, shared/cross-account cache, or logged cache keys.
+function canResume(error){
+ const status=error.response?.status||error.status;
+ if(status)return status===408||status===429||status>=500;
+ return ['ETIMEDOUT','ECONNABORTED','ECONNRESET','EAI_AGAIN','ERR_NETWORK','ERR_CANCELED'].includes(error.code);
+}
 function createReviewCache({ttlMs=120000,maxEntries=16,maxBytes=128*1024,now=Date.now}={}){
  const salt=randomBytes(32),cache=new Map(),inFlight=new Map();
  const keyFor=(userId,mode,data,jd)=>createHash('sha256').update(salt).update(JSON.stringify([String(userId),mode,data,jd])).digest('hex');
@@ -30,7 +35,7 @@ function createReviewCache({ttlMs=120000,maxEntries=16,maxBytes=128*1024,now=Dat
    if(result?.success===true)save(json,false);
    return json;
   },error=>{
-   if(progress&&error.response?.status===429&&Object.keys(progress).length){
+   if(progress&&canResume(error)&&Object.keys(progress).length){
     save(JSON.stringify(progress),true);
    }
    throw error;

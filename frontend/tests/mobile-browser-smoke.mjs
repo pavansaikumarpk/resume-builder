@@ -121,6 +121,7 @@ async function mobileJourney(engine,ua,width){
    return {magic:String.fromCharCode(...data.slice(0,4)),size:data.length};
   });
   assert.equal(bytes.magic,'%PDF');assert.ok(bytes.size>500);
+  await page.locator('canvas[data-ready=true]').first().waitFor({timeout:20000});
   await page.getByRole('button',{name:'Edit',exact:true}).click();
   await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();
   await save.waitFor();
@@ -215,9 +216,18 @@ async function desktopJourney(){
  try{
   const context=await browser.newContext({viewport:{width:1440,height:900}});
   await context.addInitScript(({token,user})=>{localStorage.setItem('token',token);localStorage.setItem('userInfo',JSON.stringify(user));},{token:user.token,user});
+  let current=structuredClone(resume),offline=true,failSharing=true;
+  current.isPublic=true;
+  current.resumeData.sections.push({key:'custom_test',title:'Community',isCustom:true,type:'text'});
+  current.resumeData.custom_test='Volunteering';
   await context.route('**/api/**',r=>{
    if(r.request().url().endsWith('/telemetry'))return r.fulfill({status:204});
-   return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(resume)});
+   if(r.request().method()==='PUT'){
+    const body=r.request().postDataJSON();
+    if(offline || (failSharing && body.isPublic===false))return r.fulfill({status:503,json:{message:'Unavailable'}});
+    current={...current,...body};
+   }
+   return r.fulfill({status:200,json:current});
   });
   await context.route('https://**/*',r=>r.abort());
   const page=await context.newPage();
@@ -225,6 +235,29 @@ async function desktopJourney(){
   await page.getByRole('button',{name:'AI Co-Pilot'}).waitFor();
   assert.equal(await page.getByRole('navigation',{name:'Workspace views'}).count(),0);
   await checkWidth(page);
+  page.on('dialog',dialog=>dialog.accept());
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const saved=()=>page.waitForResponse(r=>r.request().method()==='PUT'&&r.status()===200);
+  await button('Delete Community').click();
+  await button('Retry save').waitFor();
+  await page.reload();
+  await button('Retry save').waitFor();
+  assert.equal(await button('Delete Community').count(),0);
+  offline=false;
+  await Promise.all([saved(),button('Retry save').click()]);
+  assert.equal(Object.hasOwn(current.resumeData,'custom_test'),false);
+  assert.equal(current.resumeData.summary,'Developer');
+  await button('Share').click();
+  const toggle=page.getByRole('checkbox',{name:'Public Link'});
+  await toggle.click();
+  await page.getByText(/link may still be public/).waitFor();
+  assert.ok(await toggle.isChecked());
+  failSharing=false;
+  await Promise.all([saved(),button('Retry sharing change').click()]);
+  await page.getByText('Enable sharing to generate link.').waitFor();
+  assert.equal(current.isPublic,false);
+  assert.equal(await toggle.isChecked(),false);
+  console.log('Reload recovery, custom deletion, failed unpublish and retry PASS');
   console.log('desktop 1440px resizable workspace PASS');
  }finally{await browser.close();}
 }

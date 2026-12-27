@@ -118,4 +118,4 @@ function structureFromSource(sourceLines){
  }
  return resume;
 }
-module.exports={structureFromSource};
+module.exports={structureFromSource,sectionKind:text=>headings.get(key(text))};

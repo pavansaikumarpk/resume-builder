@@ -1,0 +1,87 @@
+import React, {useEffect, useRef, useState} from 'react';
+
+async function generate({data,template,style}) {
+  const [{pdf},{ResumePDF}] = await Promise.all([
+    import('@react-pdf/renderer'), import('../components/pdf/ResumePDF')
+  ]);
+  const blob = await pdf(<ResumePDF data={data} templateName={template} documentStyle={style}/>).toBlob();
+  if (!blob.size) throw Error('Empty PDF');
+  return blob;
+}
+
+// A manual download and the debounced preview share one in-flight render.
+export function useDocumentBlob() {
+  const latest = useRef(null);
+  return React.useCallback(version => {
+    const cached = latest.current;
+    if (cached && ['data','template','style'].every(k => cached.version[k] === version[k])) return cached.promise;
+    const promise = generate(version);
+    latest.current = {version,promise};
+    promise.catch(() => { if (latest.current?.promise === promise) latest.current = null; });
+    return promise;
+  }, []);
+}
+
+function Page({doc,number,zoom,onError}) {
+  const canvas = useRef(null);
+  useEffect(() => {
+    const element=canvas.current;
+    let task, disposed=false;
+    async function paint() {
+      const page=await doc.getPage(number);
+      if (disposed) return;
+      const viewport=page.getViewport({scale:2});
+      element.width=Math.ceil(viewport.width);
+      element.height=Math.ceil(viewport.height);
+      task=page.render({canvas:element,viewport});
+      await task.promise;
+      if (!disposed) element.dataset.ready='true';
+    }
+    // Avoid allocating a full-resolution bitmap for every off-screen page.
+    const observer=new IntersectionObserver(([entry])=>{
+      if(entry.isIntersecting) {
+        observer.disconnect();
+        paint().catch(()=>{if(!disposed)onError(true);});
+      }
+    },{rootMargin:'350px'});
+    observer.observe(element);
+    return ()=>{disposed=true;observer.disconnect();task?.cancel();element.width=0;element.height=0;};
+  },[doc,number,onError]);
+  return <canvas ref={canvas} role="img" aria-label={`PDF page ${number} of ${doc.numPages}`}
+    className="block mx-auto mb-4 shadow-lg bg-white" style={{width:zoom?794:'100%',maxWidth:zoom?'none':880,aspectRatio:'595/842'}}/>;
+}
+
+export function PdfPreview({data,template,style,getBlob,zoom}) {
+  const [doc,setDoc]=useState(null);
+  const [error,setError]=useState(false);
+  const [pending,setPending]=useState(true);
+  useEffect(()=>{
+    let cancelled=false, load;
+    setPending(true);
+    setError(false);
+    async function render(){
+      const [blob,pdfjs,worker]=await Promise.all([
+        getBlob({data,template,style}),
+        import('pdfjs-dist/legacy/build/pdf.mjs'),
+        import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')
+      ]);
+      const bytes=await blob.arrayBuffer();
+      if(cancelled)return;
+      pdfjs.GlobalWorkerOptions.workerSrc=worker.default;
+      load=pdfjs.getDocument({data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false});
+      const pdf=await load.promise;
+      if(!cancelled){setDoc(pdf);setPending(false);}
+    }
+    const timer=setTimeout(()=>render().catch(()=>{if(!cancelled)setError(true);}),450);
+    return ()=>{cancelled=true;clearTimeout(timer);load?.destroy().catch(()=>{});};
+  },[data,template,style,getBlob]);
+  if(error)return <p role="alert" className="p-4 text-center text-sm text-red-200">Preview unavailable. Prepare the PDF to open it directly.</p>;
+  return <div className="p-3">
+    <p role="status" className="pb-2 text-center text-xs text-zinc-300">
+      {pending?'Updating PDF…':doc.numPages===1?'1 page':doc.numPages+' pages'}
+    </p>
+    {doc && <div key={doc.loadingTask.docId} className={pending?'opacity-50':''}>
+      {Array.from({length:doc.numPages},(_,i)=><Page key={i} doc={doc} number={i+1} zoom={zoom} onError={setError}/>)}
+    </div>}
+  </div>;
+}

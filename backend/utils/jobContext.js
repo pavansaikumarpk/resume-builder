@@ -34,6 +34,9 @@ async function analyzeJobContext(jd,points,call){
    // Job context is an optional planning aid, not the review itself.
    // If both strict models and compatibility JSON fail, proceed using the full JD.
    if(isStructuredProviderFailure(e)||e.code==='AI_OUTPUT_SCHEMA_INVALID')return null;
+   const status=e.response?.status||e.status;
+   if(status===429||status===408||status>=500||
+      ['ECONNABORTED','ETIMEDOUT','ECONNRESET','EAI_AGAIN','ERR_NETWORK'].includes(e.code))return null;
    if(e.response||e.status||['ERR_CANCELED','ECONNABORTED','ETIMEDOUT'].includes(e.code))throw e;
    if(attempt)return null; // UI explicitly labels the missing interpretation.
   }

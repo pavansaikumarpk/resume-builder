@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { X, Download, Copy, Zap, Loader2 } from 'lucide-react';
+import './phone.css';
+import { PhoneExport } from './PhoneExport';
+import { useCompactViewport } from '../utils/useCompactViewport';
 import api from '../utils/api';
 
 import { assembleQuick, quickPlan, quickTitle } from '../utils/quickResume';
@@ -16,8 +19,10 @@ const labels = {
   bullet: 'Rewrite',
 };
 export default function QuickResume({ source, style, jd, close }) {
-  const review = useRef(null),
-    scroll = useRef(null);
+  const review = useRef(null);
+  const mobile = useCompactViewport();
+  const [view, setView] = useState('pdf');
+  const [zoom, setZoom] = useState(false);
   const dialog = useRef(null);
   const navigate = useNavigate();
   const initial = useMemo(() => quickPlan(source.resumeData, jd), [source, jd]);
@@ -37,6 +42,27 @@ export default function QuickResume({ source, style, jd, close }) {
     manualLayout = useRef(false),
     pending = useRef(null);
   const getBlob = useDocumentBlob();
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!mobile || !viewport) return;
+    const el = dialog.current;
+    const resize = () => {
+      const keyboard = viewport.scale === 1 && window.innerHeight - viewport.height > 120;
+      el.classList.toggle('keyboard', keyboard);
+      el.style.height = keyboard ? viewport.height + 'px' : '';
+      el.style.top = keyboard ? viewport.offsetTop + 'px' : '';
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+      el.classList.remove('keyboard');
+      el.style.height = '';
+      el.style.top = '';
+    };
+  }, [mobile]);
   const working = phase === 'working';
   useEffect(() => {
     const el = dialog.current;
@@ -91,6 +117,7 @@ export default function QuickResume({ source, style, jd, close }) {
     [compact, style],
   );
   const name = title.trim() || quickTitle(source.resumeData, plan);
+  const filename = (name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 120) || 'Resume') + '.pdf';
   const canExport = !working && !busy && !custom.trim() && (!selected.size || confirmed);
   const update = (id, keep) => {
     const next = new Set(excluded);
@@ -126,7 +153,7 @@ export default function QuickResume({ source, style, jd, close }) {
         const link = document.createElement('a');
         const url = URL.createObjectURL(blob);
         link.href = url;
-        link.download = (name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 120) || 'Resume') + '.pdf';
+        link.download = filename;
         dialog.current.appendChild(link);
         link.click();
         link.remove();
@@ -150,7 +177,7 @@ export default function QuickResume({ source, style, jd, close }) {
         e.preventDefault();
         if (!busy) close();
       }}
-      className="m-auto w-[min(100vw,72rem)] h-[96dvh] max-h-[100dvh] max-w-full p-0 bg-white text-slate-900 rounded-xl backdrop:bg-slate-950/60"
+      className="quick-phone m-auto w-[min(100vw,72rem)] h-[96dvh] max-h-[100dvh] max-w-full p-0 bg-white text-slate-900 rounded-xl backdrop:bg-slate-950/60"
     >
       <div className="flex flex-col h-full">
         <header className="flex items-center justify-between gap-3 px-4 py-3 border-b">
@@ -163,17 +190,6 @@ export default function QuickResume({ source, style, jd, close }) {
           </div>
           <button
             type="button"
-            className={outline + ' md:hidden'}
-            onClick={() =>
-              scroll.current.scrollTop > 100
-                ? scroll.current.scrollTo(0, 0)
-                : review.current.scrollIntoView()
-            }
-          >
-            PDF / Review
-          </button>
-          <button
-            type="button"
             className={outline}
             disabled={busy}
             aria-label="Close Quick Resume"
@@ -182,11 +198,41 @@ export default function QuickResume({ source, style, jd, close }) {
             <X size={18} />
           </button>
         </header>
-        <div
-          ref={scroll}
-          className="flex-1 min-h-0 overflow-auto md:grid md:grid-cols-[minmax(320px,39%)_1fr] md:overflow-hidden"
-        >
-          <section className="bg-zinc-800 md:col-start-2 md:row-start-1 md:overflow-auto relative">
+        {mobile && (
+          <nav
+            aria-label="Quick Resume views"
+            className="flex gap-2 px-3 border-b text-sm font-semibold"
+          >
+            <button
+              type="button"
+              aria-pressed={view === 'pdf'}
+              className="flex-1 rounded-t-lg"
+              onClick={() => setView('pdf')}
+            >
+              PDF preview
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === 'review'}
+              className="flex-1 rounded-t-lg"
+              onClick={() => setView('review')}
+            >
+              Review ({selected.size})
+            </button>
+            {view === 'pdf' && (
+              <button type="button" className="px-2" aria-pressed={zoom} onClick={() => setZoom(!zoom)}>
+                {zoom ? 'Fit page' : 'Zoom in'}
+              </button>
+            )}
+          </nav>
+        )}
+        <div className="quick-body flex-1 min-h-0 overflow-hidden lg:grid lg:grid-cols-[minmax(320px,39%)_1fr]">
+          <section
+            className={
+              'bg-zinc-800 lg:col-start-2 lg:row-start-1 overflow-auto relative ' +
+              (view === 'pdf' ? '' : 'inactive')
+            }
+          >
             <div className="sticky top-0 z-10 text-center text-xs bg-amber-100 text-amber-950 py-2 px-3">
               {working
                 ? 'Preparing a first draft…'
@@ -199,7 +245,7 @@ export default function QuickResume({ source, style, jd, close }) {
               style={layout}
               template={source.templateName}
               getBlob={getBlob}
-              zoom={false}
+              zoom={mobile && zoom}
               delay={150}
               onPages={(pages) => {
                 if (!manualLayout.current && !busy && !confirmed && pages > 1 && !compact)
@@ -209,7 +255,10 @@ export default function QuickResume({ source, style, jd, close }) {
           </section>
           <section
             ref={review}
-            className="md:row-start-1 md:col-start-1 md:overflow-y-auto p-4 space-y-4 text-sm"
+            className={
+              'lg:row-start-1 lg:col-start-1 overflow-y-auto p-4 space-y-4 text-sm ' +
+              (view === 'review' ? '' : 'inactive')
+            }
           >
             <div role="status" className="text-xs text-slate-600">
               {working ? (
@@ -397,6 +446,22 @@ export default function QuickResume({ source, style, jd, close }) {
           </section>
         </div>
         <footer className="border-t bg-white p-3 flex flex-wrap items-center gap-3 justify-end">
+          {mobile && working && view === 'pdf' && (
+            <button
+              type="button"
+              className="w-full font-semibold text-cyan-800 text-sm"
+              onClick={() => {
+                skip.current = true;
+                pending.current?.abort();
+                setPhase('skipped');
+              }}
+            >
+              Use instant draft
+            </button>
+          )}
+          {mobile && custom.trim() && (
+            <p className="text-xs w-full">Add or clear the unfinished qualification in Review.</p>
+          )}
           {error && (
             <p role="alert" className="text-red-700 text-xs">
               {error}
@@ -423,15 +488,27 @@ export default function QuickResume({ source, style, jd, close }) {
             <Copy size={15} />
             Save a copy
           </button>
-          <button
-            type="button"
-            className="bg-cyan-700 rounded-lg px-4 py-2 text-sm text-white font-semibold flex gap-2 items-center disabled:opacity-50"
-            disabled={!canExport}
-            onClick={() => finish(false)}
-          >
-            <Download size={16} />
-            Download PDF
-          </button>
+          {mobile ? (
+            <PhoneExport
+              data={data}
+              layout={layout}
+              getBlob={getBlob}
+              template={source.templateName}
+              filename={filename}
+              approved={!working && !custom.trim() && (!selected.size || confirmed)}
+              busy={busy}
+            />
+          ) : (
+            <button
+              type="button"
+              className="bg-cyan-700 rounded-lg px-4 py-2 text-sm text-white font-semibold flex gap-2 items-center disabled:opacity-50"
+              disabled={!canExport}
+              onClick={() => finish(false)}
+            >
+              <Download size={16} />
+              Download PDF
+            </button>
+          )}
         </footer>
       </div>
     </dialog>,

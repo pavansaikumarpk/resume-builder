@@ -215,15 +215,33 @@ async function guestJourney(){
  }finally{await browser.close();}
 }
 
-async function quickJourney(){
- const browser=await chromium.launch({headless:true});
+async function quickJourney(engine,width,firstTime=false){
+ const browser=await engine.launch({headless:true});
  try {
-  const context=await browser.newContext({viewport:{width:390,height:800},acceptDownloads:true});
+  const context=await browser.newContext({viewport:{width,height:740},acceptDownloads:true,hasTouch:true,isMobile:true});
   await context.addInitScript(user=>{localStorage.setItem('token',user.token);localStorage.setItem('userInfo',JSON.stringify(user));},user);
+  await context.addInitScript(()=>{
+    Object.defineProperty(navigator,'canShare',{value:({files})=>files?.[0]?.type==='application/pdf'});
+    Object.defineProperty(navigator,'share',{value:async({files})=>{window.sharedPdf=[files[0].name,files[0].size]}});
+    Object.defineProperty(navigator,'clipboard',{value:{readText:async()=>{throw Error('denied')}}});
+  });
   const copyId='01234567890123456789abcf';
-  let saved,requests=0;
+  let saved,requests=0,created=false,imported=false;
+  const empty={...resume,resumeData:{}};
+  const pdf=firstTime?await (async()=>{
+   const p=await context.newPage();
+   await p.setContent('<h1>Sample Student</h1><p>Built APIs</p>');
+   const buffer=await p.pdf();await p.close();return buffer;
+  })():null;
   await context.route('**/api/**',r=>{
    const req=r.request(),path=new URL(req.url()).pathname;
+   if(path==='/api/resume'&&req.method()==='GET')return r.fulfill({json:firstTime?[]:[resume]});
+   if(firstTime&&path==='/api/resume'&&req.method()==='POST'&&!created){created=true;return r.fulfill({status:201,json:empty})}
+   if(firstTime&&path==='/api/resume/'+id&&req.method()==='GET')return r.fulfill({json:empty});
+   if(firstTime&&path==='/api/import'){
+    imported=req.postDataBuffer().includes(Buffer.from('%PDF-'));
+    return r.fulfill({json:{resumeData:resume.resumeData}});
+   }
    if(path.endsWith('/telemetry'))return r.fulfill({status:204});
    if(path.endsWith('/ai/quick-resume')){
     if(++requests===1)return r.fulfill({status:429,json:{}});
@@ -239,20 +257,33 @@ async function quickJourney(){
   const page=await context.newPage();
   page.setDefaultTimeout(12000);
   page.on('pageerror',e=>console.error(e));
-  await page.goto(origin+'/workspace/'+id);
-  await page.getByRole('button',{name:'AI Tailor',exact:true}).click();
+  await page.goto(origin+'/dashboard');
+  await page.getByRole('button',{name:firstTime?'Quick Resume from PDF':'Quick Resume',exact:true}).tap();
+  await page.waitForURL('**/workspace/'+id);
+  if(firstTime){
+    await page.getByLabel('Import resume PDF').setInputFiles({name:'Resume.pdf',mimeType:'application/pdf',buffer:pdf});
+    await page.getByText('Import resume PDF',{exact:true}).waitFor({state:'detached'});
+    await page.waitForFunction(()=>!document.querySelector('input[accept=".pdf,application/pdf"]'));
+    assert.ok(imported);
+  }
+  await page.getByRole('button',{name:'Paste',exact:true}).tap();
+  await page.getByText(/Press and hold inside/).waitFor();
   await page.getByLabel('Target job description').fill('Acme seeks a Backend Engineer. Java and SQL required. Manage client onboarding.');
   const open=page.getByRole('button',{name:'Quick Resume',exact:true});
   await open.click();
   const dialog=page.getByRole('dialog',{name:'Quick Resume'});
+  const review=dialog.getByRole('button',{name:/^Review \(/});
+  await review.tap();
   await dialog.getByText(/AI unavailable/).waitFor();
   assert.ok(await dialog.getByLabel('Keep Java').isChecked());
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await dialog.getByLabel('Close Quick Resume').click();
   await open.click();
-  await dialog.getByText(/AI draft ready/).waitFor();
-  await page.setViewportSize({width:1280,height:850});
+  await dialog.getByRole('button',{name:'Zoom in'}).tap();
+  await dialog.getByRole('button',{name:'Fit page'}).tap();
   await dialog.locator('canvas[data-ready=true]').first().waitFor();
+  await review.tap();
+  await dialog.getByText(/AI draft ready/).waitFor();
   const download=dialog.getByRole('button',{name:'Download PDF'});
   assert.ok(await download.isDisabled());
   await dialog.getByLabel('Keep SQL').uncheck();
@@ -261,16 +292,28 @@ async function quickJourney(){
   await dialog.getByLabel('JD qualification wording').fill('Onboarded clients');
   assert.ok(await download.isDisabled());
   await confirm.check();
-  const [file]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  const link=dialog.getByRole('link',{name:'Download PDF'});
+  await link.waitFor();
+  await dialog.getByRole('button',{name:'Share PDF'}).tap();
+  const shared=await page.evaluate(()=>window.sharedPdf);
+  assert.ok(shared[1]>500);
+  assert.equal(shared[0],await link.getAttribute('download'));
+  await dialog.getByRole('button',{name:'PDF preview'}).tap();
+  await dialog.locator('canvas[data-ready=true]').first().waitFor();
+  assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const [file]=await Promise.all([page.waitForEvent('download'),link.tap()]);
   assert.match(file.suggestedFilename(),/Backend_Engineer.*Acme.pdf$/);
   assert.equal(readFileSync(await file.path()).subarray(0,5).toString(),'%PDF-');
-  await dialog.getByRole('button',{name:'Save a copy'}).click();
+  await page.setViewportSize({width:1280,height:850});
+  assert.ok(await dialog.getByLabel('I confirm',{exact:false}).isChecked());
+  await page.setViewportSize({width,height:740});
+  await dialog.getByRole('button',{name:'Save a copy'}).tap();
   await page.waitForURL('**/workspace/'+copyId);
   assert.equal(requests,2);
   assert.equal(saved.resumeData.experience[0].description[0],'Delivered APIs');
   assert.deepEqual(saved.resumeData.skills[0].items.map(x=>x.name),['Java']);
   assert.ok(Object.values(saved.resumeData).includes('Onboarded clients'));
-  console.log('Quick Resume fallback, review, PDF and separate copy passed');
+  console.log(engine.name(),width,firstTime?'PDF import':'Saved resume','Quick Resume review, share, download and copy passed');
  }finally{await browser.close();}
 }
 async function desktopJourney(){
@@ -337,7 +380,8 @@ try{
  let ready=false;
  for(let i=0;i<100;i++){try{if((await fetch(origin)).ok){ready=true;break;}}catch{}await delay(100);}
  assert.ok(ready,'Preview server did not start');
- await quickJourney();
+ await quickJourney(chromium,320,true);
+ await quickJourney(webkit,390);
  await mobileJourney(chromium,'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36 TwitterAndroid',320);
  await mobileJourney(webkit,'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Twitter for iPhone',390);
  await desktopJourney();

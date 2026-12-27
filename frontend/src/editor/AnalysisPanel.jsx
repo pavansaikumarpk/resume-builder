@@ -49,6 +49,16 @@ export const AnalysisPanel=({setQuick})=>{
  const generate=useResumeStore(s=>s.generateRecommendations),reset=useResumeStore(s=>s.clearGeneratedBullets);
  const apply=useResumeStore(s=>s.applyReviewChange),undo=useResumeStore(s=>s.undoReviewChange),skip=useResumeStore(s=>s.toggleReviewDismissed);
  const [filter,setFilter]=useState('pending'),[localError,setLocalError]=useState(''),[revision,setRevision]=useState(0);
+ const hasDetails=Object.values(resume?.personalInfo||{}).some(Boolean)||Object.values(resume?.personalDetails||{}).some(Boolean);
+ const importPdf=useResumeStore(s=>s.importResumeFromPdf);
+ const [pasteHint,setPasteHint]=useState('');
+ const pasteJD=async()=>{
+   try{
+     const text=(await navigator.clipboard.readText()).trim();
+     if(!text||text.length>30000){setPasteHint('Paste a job description of up to 30,000 characters.');return}
+     if(!useResumeStore.getState().targetJD){setJD(text);setPasteHint('')}
+   }catch{setPasteHint('Press and hold inside the box, then choose Paste.')}
+ };
  const openQuick=()=>{
    const {activeResume,documentStyle}=useResumeStore.getState();
    if(!activeResume||!evidence.trim())return setLocalError('Add resume details first.');
@@ -87,11 +97,16 @@ export const AnalysisPanel=({setQuick})=>{
    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 space-y-3 pb-16">
      {error&&!loading&&<FeedbackPanel source="ai_error" initialCategory="ai_quality" label="Report an AI problem" question="What went wrong with the review?"/>}
      {!result&&<>
-       <label htmlFor="target-jd" className="flex items-center gap-2 text-xs font-semibold"><Target size={14}/> Target job description</label>
-       <textarea id="target-jd" value={jd} onChange={e=>setJD(e.target.value)} disabled={loading} maxLength={30000} rows={7} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-base sm:text-sm leading-relaxed"/>
+       {!hasDetails&&!evidence.trim()&&<div className="lg:hidden rounded-xl bg-cyan-50 p-3 text-sm space-y-2"><p>Import a resume first, or enter your details in Edit. Import sends the PDF for processing and can use AI.</p>
+       <label className="block font-semibold">{importing?'Reading PDF…':'Import resume PDF'}<input type="file" accept=".pdf,application/pdf" className="block w-full mt-2 text-sm file:p-2 file:rounded-lg" disabled={importing||loading} onChange={e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>5242880||(!/\.pdf$/i.test(f.name)&&f.type!=='application/pdf'))return setLocalError('Choose a PDF up to 5 MB.');setLocalError('');importPdf(f)}}/></label></div>}
+       {hasDetails&&!evidence.trim()&&<p className="text-sm">Add skills, projects or experience in Edit before tailoring.</p>}
+       <div className="flex items-center justify-between gap-2"><label htmlFor="target-jd" className="flex items-center gap-2 text-xs font-semibold"><Target size={14}/> Target job description</label>
+       <button className="lg:hidden min-h-11 px-3 rounded-lg bg-cyan-50 text-cyan-800 text-sm font-semibold" type="button" disabled={loading} onClick={()=>jd?(setJD(''),setPasteHint('')):pasteJD()}>{jd?'Clear':'Paste'}</button></div>
+       {pasteHint&&<p role="status" className="text-xs">{pasteHint}</p>}
+       <textarea id="target-jd" value={jd} onChange={e=>{setPasteHint("");setJD(e.target.value)}} disabled={loading} maxLength={30000} rows={7} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-base sm:text-sm leading-relaxed"/>
        <p className="text-right text-[11px] text-zinc-500">{jd.length.toLocaleString()} / 30,000</p>
        {jd.trim().length>=20&&match.total>0&&<details className={box}><summary className="cursor-pointer text-xs font-semibold text-slate-700">Instant technical match · {match.mentioned.length}/{match.total} terms found</summary><div className="mt-2"><QuickMatchResult match={match}/></div></details>}
-       <button type="button" onClick={openQuick} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm disabled:opacity-50">Quick Resume</button>
+       <button type="button" onClick={openQuick} disabled={!evidence.trim()||loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm disabled:opacity-50">Quick Resume</button>
        <p className="text-xs text-zinc-600">Preview a complete draft with missing JD skills and qualifications included. Edit or remove them before saving a copy.</p>
        <h3 className="border-t pt-3 font-semibold text-sm">Advanced tailoring</h3>
        <button type="button" onClick={start} disabled={loading||importing||jd.trim().length<20} className="w-full rounded-xl border border-cyan-700 text-cyan-800 font-semibold py-3 text-sm flex justify-center gap-2 items-center disabled:opacity-50">{loading?<Loader2 size={16} className="animate-spin"/>:<Sparkles size={16}/>} {loading?'Analyzing role and tailoring…':'Tailor for this job'}</button>

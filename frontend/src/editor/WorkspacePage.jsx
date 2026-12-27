@@ -24,8 +24,8 @@ export default function WorkspacePage() {
   const selectMobileTab=tab=>{if(tab==='preview')setPreviewOpened(true);setMobileTab(tab);};
 
   useEffect(() => {
-    if (id) {setQuick(null);fetchActiveResume(id);setShowTailoredBanner(true);setMobileTab('edit');setPreviewOpened(false);}
-  }, [id, fetchActiveResume]);
+    if (id) {setQuick(null);fetchActiveResume(id);setShowTailoredBanner(true);setMobileTab(location.state?.quickStart?'tailor':'edit');setPreviewOpened(false);}
+  }, [id, fetchActiveResume, location.state?.quickStart]);
 
   useEffect(()=>{
     if(!isSaving&&!saveError)return;

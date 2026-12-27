@@ -261,7 +261,17 @@ async function desktopJourney(){
   await page.getByText('Enable sharing to generate link.').waitFor();
   assert.equal(current.isPublic,false);
   assert.equal(await toggle.isChecked(),false);
-  console.log('Reload recovery, custom deletion, failed unpublish and retry PASS');
+  await button('Share').click();
+  const canvas=page.locator('canvas[data-ready=true]').first();
+  await canvas.waitFor();
+  const worker=page.workers().find(w=>w.url().includes('/pdf.worker-'));
+  assert.ok(worker,'Expected a dedicated PDF worker');
+  const before=await canvas.elementHandle();
+  await Promise.all([saved(),page.locator('input[type=number]').first().fill('12')]);
+  await before.waitForElementState('hidden');
+  await canvas.waitFor();
+  assert.ok(page.workers().includes(worker),'Formatting should reuse the active PDF worker');
+  console.log('Reload recovery, custom deletion, sharing retry and preview worker reuse PASS');
   console.log('desktop 1440px resizable workspace PASS');
  }finally{await browser.close();}
 }

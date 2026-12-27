@@ -2,7 +2,11 @@
 // provider calls, or MongoDB writes. Tests real compiled UI and actual PDF bytes.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {readFileSync,statSync} from 'node:fs';
+import {readFileSync,statSync,readdirSync} from 'node:fs';
+// The production host uses text/plain for .mjs, unlike Vite preview.
+const assets=readdirSync('dist/assets');
+assert.ok(assets.some(name=>/^pdf\.worker-[\w-]+\.js$/.test(name)), 'PDF worker needs a .js URL');
+assert.ok(!assets.some(name=>/^pdf\.worker.*\.mjs$/.test(name)), 'Unsupported PDF worker MIME type');
 const builtHtml=readFileSync('dist/index.html','utf8');
 const entry=builtHtml.match(/<script\b[^>]*src="(\/assets\/[^" ]+\.js)"/);
 assert.ok(entry,'Compiled entry script missing');

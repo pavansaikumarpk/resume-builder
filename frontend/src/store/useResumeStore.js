@@ -1,3 +1,4 @@
+import {checkpoint, forgetDraft, readDraft, clearDrafts} from '../utils/draftRecovery.js';
 import { create } from 'zustand';
 import api from '../utils/api';
 import { applyReviewSelection, undoReviewSelection } from '../utils/reviewSession.js';
@@ -5,6 +6,7 @@ import { validateRecommendations } from '../utils/recommendationResult.js';
 import {reportEvent} from '../utils/telemetry.js';
 import { v4 as uuidv4 } from 'uuid';
 
+clearDrafts(true);
 const resumeSaveOperations = new Map();
 let activeResumeRequestSequence = 0;
 let publicResumeRequestSequence = 0;
@@ -24,6 +26,7 @@ const flushResumeSave = async (resumeId, get, set) => {
     if (operation.version !== savingVersion) {
       operation.dirty = true;
     } else {
+      forgetDraft(operation.ticket);
       operation.failed=false;
       if ((get().activeResume?._id || get().activeResume?.id) === resumeId)set({isSaving:false,saveError:null});
     }
@@ -33,7 +36,7 @@ const flushResumeSave = async (resumeId, get, set) => {
       operation.dirty = true;
     } else {
       operation.failed=true;
-      if ((get().activeResume?._id || get().activeResume?.id) === resumeId)set({isSaving:false,saveError:'Could not save your latest changes. Check your connection and retry save.'});
+      if ((get().activeResume?._id || get().activeResume?.id) === resumeId)set({isSaving:false,saveError:operation.ticket ? 'Could not save. A backup is on this device.' : 'Could not save or back up your edits. Keep this tab open and retry.'});
     }
   } finally {
     operation.inFlight = false;
@@ -197,7 +200,17 @@ export const useResumeStore = create((set, get) => ({
 
       const pendingSave=resumeSaveOperations.get(id);
       const localPayload=pendingSave&&(pendingSave.dirty||pendingSave.inFlight||pendingSave.failed||pendingSave===trackedSave)?pendingSave.payload:null;
-      const effective=localPayload?{...data,...localPayload}:data;
+      const draft = !localPayload && readDraft(id);
+      let recovered = null;
+      if (draft) {
+        const when = new Date(draft.savedAt).toLocaleString();
+        if (window.confirm('Restore unsaved edits from ' + when + '? You can review them before retrying the save. Cancel discards the local draft and loads the server copy.')) {
+          recovered = draft.payload;
+        } else {
+          forgetDraft(draft.ticket);
+        }
+      }
+      const effective=recovered ? {...data, ...recovered} : localPayload?{...data,...localPayload}:data;
       const normalizedResume = {
         ...effective,
         resumeData: effective.resumeData && typeof effective.resumeData === 'object' ? effective.resumeData : {}
@@ -225,7 +238,7 @@ export const useResumeStore = create((set, get) => ({
         },
         isLoading: false,
         isSaving:!!(pendingSave&&(pendingSave.dirty||pendingSave.inFlight)),
-        saveError:pendingSave?.failed&&!pendingSave.dirty&&!pendingSave.inFlight?'Could not save your latest changes. Retry save.':null,
+        saveError:recovered ? 'Recovered edits on this device. Retry save to sync them.' : pendingSave?.failed&&!pendingSave.dirty&&!pendingSave.inFlight?'Could not save your latest changes. Retry save.':null,
         loadError: null
       });
       return true;
@@ -258,20 +271,29 @@ export const useResumeStore = create((set, get) => ({
     }
   },
 
+  sharingId: null,
+  shareError: null,
   toggleResumeVisibility: async (id, currentStatus) => {
+    if (get().sharingId || get().activeResume?._id !== id) return;
+    const target = !currentStatus;
+    set({ sharingId: id, shareError: null });
     try {
-      const newStatus = !currentStatus;
-      await api.put(`/resume/${id}`, { isPublic: newStatus });
-      set((state) => ({
-        resumes: state.resumes.map(r => r._id === id ? { ...r, isPublic: newStatus } : r)
+      const { data } = await api.put(`/resume/${id}`, { isPublic: target });
+      if (data?._id !== id || data.isPublic !== target) throw Error('Unconfirmed visibility');
+      const visibility = { isPublic: target, ...(data.slug ? {slug:data.slug} : {}) };
+      set(state => ({
+        resumes: state.resumes.map(r => r._id === id ? {...r, ...visibility} : r),
+        activeResume: state.activeResume?._id === id
+          ? {...state.activeResume, ...visibility} : state.activeResume
       }));
-      const { activeResume } = get();
-      if (activeResume && activeResume._id === id) {
-        set({ activeResume: { ...activeResume, isPublic: newStatus } });
-      }
-      return newStatus;
-    } catch (err) {
+      return target;
+    } catch {
+      set({ shareError: { id, message: target
+        ? 'Could not confirm publishing. Check your connection and retry.'
+        : 'Could not confirm unpublishing. Your link may still be public. Retry now.' } });
       return currentStatus;
+    } finally {
+      set({ sharingId: null });
     }
   },
 
@@ -279,6 +301,9 @@ export const useResumeStore = create((set, get) => ({
     if (!window.confirm("Are you sure you want to delete this resume?")) return;
     try {
       await api.delete(`/resume/${id}`);
+      clearTimeout(resumeSaveOperations.get(id)?.timer);
+      resumeSaveOperations.delete(id);
+      forgetDraft(readDraft(id)?.ticket);
       set((state) => ({
         resumes: state.resumes.filter((resume) => (resume._id || resume.id) !== id),
         activeResume: (state.activeResume?._id || state.activeResume?.id) === id ? null : state.activeResume
@@ -346,10 +371,13 @@ export const useResumeStore = create((set, get) => ({
   },
 
   removeSection: (key) => {
-    set((state) => {
-      const sections = state.activeResume.resumeData.sections.filter(s => s.key !== key);
-      return { activeResume: { ...state.activeResume, resumeData: { ...state.activeResume.resumeData, sections } }, isSaving: true };
-    });
+    const { activeResume } = get();
+    const data = activeResume?.resumeData;
+    if (!data?.sections?.some(section => section.key === key && section.isCustom)) return;
+    const resumeData = { ...data, sections: data.sections.filter(section => section.key !== key) };
+    delete resumeData[key];
+    set({ activeResume: { ...activeResume, resumeData }, isSaving: true,
+      reviewSession: null, generatedBullets: null, tailoredCopy: null });
     get().triggerSave();
   },
 
@@ -378,6 +406,7 @@ export const useResumeStore = create((set, get) => ({
     operation.failed=false;
     operation.dirty = true;
     operation.payload = { resumeData: activeResume.resumeData, templateName: activeResume.templateName, title: activeResume.title, documentStyle: { ...documentStyle } };
+    operation.ticket = checkpoint(resumeId, operation.payload);
     if (operation.timer) clearTimeout(operation.timer);
     operation.timer = setTimeout(() => flushResumeSave(resumeId, get, set), 1500);
   },

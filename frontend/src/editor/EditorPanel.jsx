@@ -52,7 +52,7 @@ const SortableSection = ({ section, isExpanded, onToggle, children, renameSectio
         </div>
         <div className={styles.sectionHeaderRight}>
           {section.isCustom && (
-            <button type="button" onClick={(e) => { e.stopPropagation(); removeSection(section.key); }} className={`${styles.iconBtn} ${styles.iconBtnDanger}`}>
+            <button type="button" aria-label={`Delete ${section.title}`} onClick={(e) => { e.stopPropagation(); if (window.confirm(`Delete “${section.title}” and its contents?`)) removeSection(section.key); }} className={`${styles.iconBtn} ${styles.iconBtnDanger}`}>
               <Trash2 size={16} />
             </button>
           )}

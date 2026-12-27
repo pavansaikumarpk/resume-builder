@@ -9,6 +9,7 @@ const validId = (id) => mongoose.isObjectIdOrHexString(id);
 const validTemplate = (v) => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(v);
 
 const getResumeBySlug = async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
         if (!/^[a-z0-9-]{1,180}$/.test(req.params.slug)) return res.status(404).json({message:'Resume not found'});
         const resume = await Resume.findOneAndUpdate({ slug: req.params.slug, isPublic: true }, { $inc: { views: 1 } }, { timestamps: false, new: true }).select('title slug resumeData').lean();

@@ -110,3 +110,17 @@ test('invalid Python response retries configured Groq and validates its source',
  assert.deepEqual(result.resume,expected);
  assert.equal(post.mock.callCount(),1);
 });
+
+test('overlay glyphs, small name spaces and genuinely repeated words',()=>{
+ const item=(str,x,width)=>({str,width,height:10,transform:[10,0,0,10,x,100]});
+ const read=items=>rowsFromTextItems(items,1).map(row=>row.text);
+ assert.deepEqual(read([item('Python',10,30),item('Python',10.2,30),item('Python',44,30)]),['Python Python']);
+ assert.deepEqual(read([item('Asha',10,20),item('Rao',31,15)]),['Asha Rao']);
+ assert.deepEqual(read([item('a+',10,10),item('b@example.org',20.9,66)]),['a+b@example.org']);
+});
+test('column headers establish column reading order without splitting right-aligned dates',()=>{
+ const item=(str,x,y)=>({str,width:str.length*5,height:10,transform:[10,0,0,10,x,y]});
+ const items=[item('Asha Rao',30,120),item('Skills',30,100),item('Experience',250,100),
+ item('Python',30,86),item('Acme',250,86),item('2020',490,86),item('SQL',30,72),item('Built APIs',250,72)];
+ assert.deepEqual(rowsFromTextItems(items,1).map(x=>x.text),['Asha Rao','Skills','Python','SQL','Experience','Acme 2020','Built APIs']);
+});

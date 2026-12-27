@@ -1,3 +1,4 @@
+import {clearDrafts} from '../utils/draftRecovery.js';
 import {create} from 'zustand';
 import api from '../utils/api';
 import {authFailureMessage} from '../utils/browserContext.js';
@@ -25,6 +26,6 @@ export const useAuthStore=create((set,get)=>{
   login:(email,password)=>authenticate('login',{email,password}),
   signup:(username,email,password)=>authenticate('signup',{username,email,password}),
   googleAuth:token=>authenticate('google',{token}),
-  logout:()=>{clearAuth();set({user:null});window.location.href='/login';}
+  logout:()=>{clearDrafts();clearAuth();set({user:null});window.location.href='/login';}
  };
 });

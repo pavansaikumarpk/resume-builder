@@ -19,3 +19,24 @@ test('complete strict schema requires explicit fields and rejects extra data',()
 test('short imports use a smaller bounded output budget',()=>{
  assert.equal(completionBudget(800),1500);assert.equal(completionBudget(45000),7000);
 });
+
+test('complete imports must account for source facts once and under the correct employer',()=>{
+ const source=['Asha Rao','Experience','North','Built APIs','South','Tested Python','Skills','Python'].map(text=>({text}));
+ const job=(company,bullet)=>({company,position:'',location:'',startDate:'',endDate:'',description:[bullet]});
+ const parsed={personalInfo:{firstName:'Asha',lastName:'Rao',phone:'',email:'',github:'',linkedin:'',location:''},summary:'',
+ experience:[job('North','Built APIs'),job('South','Tested Python')],projects:[],skills:[{category:'Skills',items:[{name:'Python'}]}],education:[],certifications:[],customSections:[]};
+ assert.equal(sourceGrounded(parsed,source),true);
+ assert.equal(sourceGrounded({...parsed,experience:[],skills:[]},source),false);
+ assert.equal(sourceGrounded({...parsed,skills:[{category:'Skills',items:Array(3).fill({name:'Python'})}]},source),false);
+ assert.equal(sourceGrounded({...parsed,experience:[job('North','Tested Python'),job('South','Built APIs')]},source),false);
+ assert.equal(sourceGrounded({...parsed,experience:[job('North','Built APIs'),job('South','')]},source),false);
+});
+
+test('a complete vocabulary still fails if skills and summary are exchanged',()=>{
+ const {structureFromSource}=require('../utils/importFallback');
+ const source=['Asha Rao','Summary','Developer','Skills','SQL'].map(text=>({text}));
+ const parsed=structureFromSource(source);
+ assert.equal(sourceGrounded(parsed,source),true);
+ parsed.summary='SQL';parsed.skills[0].items[0].name='Developer';
+ assert.equal(sourceGrounded(parsed,source),false);
+});

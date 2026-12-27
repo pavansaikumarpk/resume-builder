@@ -73,7 +73,7 @@ async function validated(call,system,payload,tokens,key,ids,check,repair,progres
   progress[slot]=raw;
   return rows;
  }catch(e){
-  if(!isStructuredProviderFailure(e)&&(e.response||e.status||['ERR_CANCELED','ECONNABORTED','ETIMEDOUT'].includes(e.code)))throw e;
+  if(!isStructuredProviderFailure(e)&&(e.response||e.status||['ERR_CANCELED','ECONNABORTED','ETIMEDOUT','ECONNRESET','ERR_NETWORK','EAI_AGAIN'].includes(e.code)))throw e;
   if(!repair&&slot)progress['split:'+slot]=true;
   e.reviewPhase=key;
   e.status=502;

@@ -378,3 +378,27 @@ test('only quota units reach the user, never the provider account or raw error',
  assert.match(result.payload.error,/tokens per minute/);
  assert.doesNotMatch(JSON.stringify(result.payload),/SECRET_ACCOUNT|7900/);
 });
+
+test('retry reuses only validated work after a transient failure during verification',async()=>{
+ const {createReviewCache}=require('../utils/reviewCache');
+ for(const failure of [{response:{status:503}},{code:'ETIMEDOUT'},{code:'ECONNRESET'},{code:'ERR_CANCELED'},{response:{status:401}}]){
+  const cache=createReviewCache();
+  let drafts=0,checks=0;
+  const run=()=>cache.run('one','recommendations',creative,jd,progress=>
+   createRecommendations(creative,jd,async(_,p)=>{
+    if(p.candidatePoints)return context;
+    if(p.points){
+     drafts++;
+     const out={...kept(p),jobContext:context};
+     out.decisions.push({id:out.keptIds.shift(),action:'modify',options:['Producer of short films'],reason:'Specific',jdQuote:''});
+     return out;
+    }
+    if(++checks===1)throw Object.assign(Error('interrupted'),failure);
+    return {verdicts:p.proposals.map(v=>({id:v.id,approved:true,impact:'high',reason:'Specific'}))};
+   },{progress,includeJobContext:true,includeSkillGaps:true}));
+  await assert.rejects(run());
+  assert.equal((await run()).items[0].qualityStatus,'verified');
+  assert.equal(checks,2);
+  assert.equal(drafts,failure.response?.status===401?2:1);
+ }
+});

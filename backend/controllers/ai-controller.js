@@ -562,7 +562,23 @@ const magicTailor = async (req, res) => {
       const review=req.body.mode==='recommendations'?createRecommendations:createCompatibilityDraft;
       const result=await reviewCache.run(req.user?._id,req.body.mode,resumeData,jobDescription.trim(),async(progress)=>{
         const signal=AbortSignal.timeout(70000),providerState={deadline:Date.now()+70000};
+        let planningDeadline;
         return review(resumeData,jobDescription.trim(),async(system,payload,maxTokens,providerOptions={})=>{
+          // Optional analysis shares one eight-second budget across attempts.
+          if (providerOptions.schemaName === 'job_context') {
+            planningDeadline ??= AbortSignal.timeout(8000);
+            try {
+              const raw=await callAIEngineWithRetry(JSON.stringify(payload),system,{
+                ...providerOptions,maxTokens,temperature:0.2,guardQuota:true,providerState,
+                signal:AbortSignal.any([signal,planningDeadline])
+              },0);
+              return extractCleanJSON(raw);
+            } catch(error) {
+              if(planningDeadline.aborted && !signal.aborted)
+                throw Object.assign(Error('Job analysis timed out'),{code:'ETIMEDOUT'});
+              throw error;
+            }
+          }
           const keyed=req.body.mode==='recommendations'&&payload.repair&&
             ['recommendation_decisions','recommendation_verdicts'].includes(providerOptions.schemaName)
             ?repairRequest(payload,providerOptions):null;

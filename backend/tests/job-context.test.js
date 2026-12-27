@@ -46,3 +46,24 @@ test('the same resume receives distinct role context for two different job posti
   assert.equal(result.jobContext.company,company);assert.equal(result.jobContext.role,role);
  }
 });
+
+test('temporary optional planning failures still allow a full JD-based draft',async()=>{
+ for(const failure of [{response:{status:503}},{response:{status:429}},{code:'ETIMEDOUT'}]){
+  const phases=[];
+  const result=await createRecommendations({summary:'Developer'},jd,async(_,payload,__,options)=>{
+   phases.push(options.schemaName);
+   if(options.schemaName==='job_context')throw Object.assign(Error('unavailable'),failure);
+   assert.equal(payload.jobDescription,jd);
+   assert.equal(payload.jobContext,undefined);
+   return {keptIds:payload.points.map(p=>p.id),decisions:[]};
+  },{includeJobContext:true});
+  assert.equal(result.jobContextStatus,'unavailable');
+  assert.equal(result.success,true);
+  assert.deepEqual(phases,['job_context','recommendation_decisions']);
+ }
+});
+test('auth errors and explicit cancellation remain terminal',async()=>{
+ for(const failure of [{response:{status:401}},{code:'ERR_CANCELED'}]){
+  await assert.rejects(analyzeJobContext(jd,[],async()=>{throw Object.assign(Error('stop'),failure)}),/stop/);
+ }
+});

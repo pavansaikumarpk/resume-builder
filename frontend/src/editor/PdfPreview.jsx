@@ -62,13 +62,17 @@ export function PdfPreview({data,template,style,getBlob,zoom,onPages,delay=450})
     workerRef.current=null;
     worker?.destroy();
   },[]);
-  const [doc,setDoc]=useState(null);
-  const [error,setError]=useState(false);
-  const [pending,setPending]=useState(true);
+  // A layout or AI update retires its canvas before the old PDF is destroyed.
+  // Stale observers and failed renders must never overwrite a newer preview.
+  const [attempt,retry]=useState(0);
+  const version=React.useMemo(()=>({data,template,style}),[data,template,style,getBlob,delay,attempt]);
+  const [rendered,setDoc]=useState(null);
+  const doc=rendered?.version===version?rendered.pdf:null;
+  const [failed,setFailed]=useState(null);
+  const onError=React.useCallback(()=>setFailed(version),[version]);
   useEffect(()=>{
     let cancelled=false, load;
-    setPending(true);
-    setError(false);
+
     async function render(){
       const [blob,pdfjs,worker]=await Promise.all([
         getBlob({data,template,style}),
@@ -91,18 +95,20 @@ export function PdfPreview({data,template,style,getBlob,zoom,onPages,delay=450})
       if(cancelled)return;
       load=pdfjs.getDocument({worker:renderer,data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false});
       const pdf=await load.promise;
-      if(!cancelled){setDoc(pdf);setPending(false);callback.current?.(pdf.numPages);}
+      if(!cancelled){setDoc({pdf,version});callback.current?.(pdf.numPages);}
     }
-    const timer=setTimeout(()=>render().catch(()=>{if(!cancelled)setError(true);}),delay);
+    const timer=setTimeout(()=>render().catch(()=>{if(!cancelled)onError();}),delay);
     return ()=>{cancelled=true;clearTimeout(timer);load?.destroy().catch(()=>{});};
-  },[data,template,style,getBlob,delay]);
-  if(error)return <p role="alert" className="p-4 text-center text-sm text-red-200">Preview unavailable. Prepare the PDF to open it directly.</p>;
+  },[version,onError,data,template,style,getBlob,delay]);
+  if(failed===version)return <div role="alert" className="p-4 text-center text-sm text-red-200">
+    Preview unavailable. <button type="button" onClick={()=>retry(n=>n+1)} className="underline p-3">Retry preview</button>
+  </div>;
   return <div className="p-3">
     <p role="status" className="pb-2 text-center text-xs text-zinc-300">
-      {pending?'Updating PDF…':doc.numPages===1?'1 page':doc.numPages+' pages'}
+      {!doc?'Updating PDF…':doc.numPages===1?'1 page':doc.numPages+' pages'}
     </p>
-    {doc && <div key={doc.loadingTask.docId} className={pending?'opacity-50':''}>
-      {Array.from({length:doc.numPages},(_,i)=><Page key={i} doc={doc} number={i+1} zoom={zoom} onError={setError}/>)}
+    {doc && <div key={doc.loadingTask.docId}>
+      {Array.from({length:doc.numPages},(_,i)=><Page key={i} doc={doc} number={i+1} zoom={zoom} onError={onError}/>)}
     </div>}
   </div>;
 }

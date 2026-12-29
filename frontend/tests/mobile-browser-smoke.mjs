@@ -416,6 +416,72 @@ async function desktopJourney(){
   console.log('desktop 1440px resizable workspace PASS');
  }finally{await browser.close();}
 }
+async function compactPreviewJourney() {
+  const data = {
+    personalInfo: { firstName: 'Example', lastName: 'Student' },
+    summary: 'Developer',
+    experience: [
+      {
+        position: 'Intern',
+        description: Array(23).fill(
+          'Developed and tested C++ diagnostic utilities for telemetry simulation, using automated regression tests and input validation to improve software reliability.',
+        ),
+      },
+    ],
+    sections: [
+      { key: 'summary', title: 'Summary' },
+      { key: 'experience', title: 'Experience' },
+    ],
+  };
+  const resume = {
+    _id: id,
+    title: 'Sample resume',
+    templateName: 'jakes-resume',
+    documentStyle: { margins: 'standard', fontSize: 11, lineSpacing: 'standard' },
+    resumeData: data,
+  };
+  const jd =
+    'Build unit tests to verify AI solutions. Proficiency in at least one modern programming language, such as Python, JavaScript, TypeScript, Java, C, C#, C++, Go, Kotlin, Swift, or React.';
+  const b = await chromium.launch({ headless: true });
+  try {
+    const p = await b.newPage({ viewport: { width: 1360, height: 850 }, acceptDownloads: true });
+    await p.addInitScript((u) => {
+      localStorage.setItem('token', u.token);
+      localStorage.setItem('userInfo', JSON.stringify(u));
+    }, user);
+    await p.route('https://**/*', (r) => r.abort());
+    await p.route('**/api/**', async (r) => {
+      const path = new URL(r.request().url()).pathname;
+      if (path.endsWith('quick-resume')) {
+        await new Promise((res) => setTimeout(res, 850));
+        return r.fulfill({
+          json: {
+            success: true,
+            summary:
+              'Software developer with experience in automated regression tests for telemetry simulation.',
+            edits: [],
+            additions: [],
+          },
+        });
+      }
+      return r.fulfill({ json: resume });
+    });
+    await p.goto(origin + '/workspace/' + id);
+    await p.getByRole('button', { name: 'AI Co-Pilot' }).click();
+    await p.getByLabel('Target job description').fill(jd);
+    await p.getByRole('button', { name: 'Quick Resume' }).click();
+    const d = p.getByRole('dialog');
+    await d.getByText(/AI draft ready/).waitFor();
+    await d.locator('canvas[data-ready=true]').first().waitFor({ timeout: 15000 });
+    await d.getByText('1 page', { exact: true }).waitFor();
+    await d.locator('canvas[data-ready=true]').first().waitFor();
+    assert.ok(await d.getByLabel(/Compact spacing/).isChecked());
+    assert.equal(await d.getByText(/Preview unavailable/).count(), 0);
+    console.log('Compact Quick Resume preview PASS');
+  } finally {
+    await b.close();
+  }
+}
 try{
  let ready=false;
  for(let i=0;i<100;i++){try{if((await fetch(origin)).ok){ready=true;break;}}catch{}await delay(100);}
@@ -424,6 +490,7 @@ try{
  await quickJourney(webkit,390);
  await mobileJourney(chromium,'Mozilla/5.0 (Linux; Android 13; Pixel 6) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36 TwitterAndroid',320);
  await mobileJourney(webkit,'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Twitter for iPhone',390);
+ await compactPreviewJourney();
  await desktopJourney();
  await guestJourney();
 }finally{server.kill();}

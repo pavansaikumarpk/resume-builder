@@ -7,7 +7,7 @@ const limitError = () => Object.assign(new Error('This PDF contains too much tex
 
 // PDF.js text items include the actual glyph advances and inferred spaces.
 // Preserve literal punctuation (notably C++, percent signs and URL escapes).
-const sectionHeading = /^(?:(?:professional|technical|work|key|personal|core|relevant)\s+)?(?:experience|skills|education|projects|summary|certifications|languages|profile|contact|awards|interests|achievements|employment|tools|references|competencies)\s*:?$/i;
+const sectionHeading = /^(?:(?:generative ai|ai|machine learning)\s+projects\s*:?$|(?:(?:professional|technical|work|key|personal|core|relevant)\s+)?(?:experience|skills|education|projects|summary|certifications|languages|profile|contact|awards|interests|achievements|employment|tools|references|competencies)\s*:?$)/i;
 
 // Require two aligned section headings before treating a wide gap as a
 // gutter. A lone date or link on the right is still part of its entry.

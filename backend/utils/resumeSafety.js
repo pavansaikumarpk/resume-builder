@@ -21,21 +21,26 @@ function validateResumeObject(root) {
 const str = (v) => typeof v === 'string' ? v : '';
 const record = (v) => isRecord(v) ? v : {};
 const list = (v) => Array.isArray(v) ? v : [];
-const lines = (v) => Array.isArray(v) ? v.filter(x => typeof x === 'string') : str(v);
+const visible = item => item && item.hidden !== true && item.isVisible !== false;
+const lines = value => Array.isArray(value) ? value.filter(visible).map(item=>
+  typeof item === 'string' ? item : str(item.text) || str(item.description) || str(item.content) || str(item.name)
+).filter(Boolean) : str(value);
 const pick = (v, keys) => Object.fromEntries(keys.map(k => [k, str(record(v)[k])]));
 // Only publish fields actually rendered by the public profile. Never expose the
 // original imported PDF, hidden sections, internal metadata or owner identifier.
 function publicResumeDTO(doc) {
   const data = record(doc.resumeData);
-  const info = data.personalInfo || data.personalDetails;
+  const hidden = new Set(list(data.sections).filter(s=>s && !visible(s)).map(s=>s.key));
+  const rows = key => hidden.has(key) ? [] : list(data[key]).filter(visible);
+  const info = hidden.has('personalInfo') || hidden.has('personalDetails') ? {} : data.personalInfo || data.personalDetails;
   return { title: str(doc.title), slug: str(doc.slug), resumeData: {
     personalInfo: pick(info, ['name','firstName','lastName','email','linkedin','github']),
-    summary: str(data.summary),
-    experience: list(data.experience).map(x => ({...pick(x,['position','jobTitle','title','company','startDate','endDate','duration']),description:lines(record(x).description)})),
-    projects: list(data.projects).map(x => ({...pick(x,['name','title','link']),description:lines(record(x).description)})),
-    skills: list(data.skills).map(x => typeof x === 'string' ? x : ({
+    summary: hidden.has('summary') ? '' : str(data.summary),
+    experience: rows('experience').map(x => ({...pick(x,['position','jobTitle','title','company','startDate','endDate','duration']),description:lines(record(x).description)})),
+    projects: rows('projects').map(x => ({...pick(x,['name','title','link']),description:lines(record(x).description)})),
+    skills: rows('skills').map(x => typeof x === 'string' ? x : ({
       name:str(record(x).name),category:str(record(x).category),
-      items:list(record(x).items).map(y => typeof y === 'string' ? y : {name:str(record(y).name)})
+      items:list(record(x).items).filter(visible).map(y => typeof y === 'string' ? y : {name:str(record(y).name)})
     }))
   }};
 }

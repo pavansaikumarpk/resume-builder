@@ -1,3 +1,4 @@
+import {exportIssues} from '../utils/resumeQuality.js';
 import { useShallow } from 'zustand/react/shallow';
 import React, { useState, useEffect, useRef } from 'react';
 import { useResumeStore } from '../store/useResumeStore';
@@ -37,6 +38,8 @@ export const PreviewPanel = ({mobile=false}) => {
 
   if (!activeResume) return null;
   const { resumeData } = activeResume;
+  const issues = exportIssues(resumeData);
+  const incomplete = issues.length > 0;
 
   const changeSharing = () => {
     setCopied(false);
@@ -51,7 +54,7 @@ export const PreviewPanel = ({mobile=false}) => {
   };
 
   const handleDownload=async()=>{
-    if(exportPending.current)return;
+    if(incomplete || exportPending.current)return;
     exportPending.current=true;
     const started=performance.now(),version=currentVersion.current;
     setIsExporting(true);setExportError('');setExported(null);
@@ -114,11 +117,12 @@ export const PreviewPanel = ({mobile=false}) => {
                             </div>
                         )}
                     </div>
-                    <button onClick={handleDownload} disabled={isExporting} className="flex-1 sm:flex-none justify-center min-h-10 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-70">
+                    <button onClick={handleDownload} disabled={isExporting || incomplete} className="flex-1 sm:flex-none justify-center min-h-10 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-sm transition-all flex items-center gap-1.5 disabled:opacity-70">
                         <Download size={14}/> <span>{isExporting ? 'Preparing…' : mobile?'Prepare PDF':'Download PDF'}</span>
                     </button>
                 </div>
             </div>
+            {incomplete && <p role="status" className="text-xs text-amber-200 p-1">Add {issues.join(' and ')} before downloading.</p>}
             {exportError&&<p role="alert" className="text-xs text-red-200 p-1">{exportError}</p>}
             {exported&&exportMatches(exported.version)&&<div className="flex flex-wrap gap-2 items-center rounded-lg bg-zinc-900 p-2 text-xs text-zinc-200">
               <span>PDF ready.</span>

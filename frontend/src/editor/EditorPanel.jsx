@@ -1,3 +1,4 @@
+import {editorLines} from '../utils/editorData.js';
 import { useShallow } from 'zustand/react/shallow';
 import React, { useState, useRef } from 'react';
 import { useResumeStore } from '../store/useResumeStore';
@@ -9,13 +10,15 @@ import { CSS } from '@dnd-kit/utilities';
 import { SkillsEditor } from './SkillsEditor';
 import styles from './editor.module.css';
 
-const ModernInput = ({ label, icon: Icon, value, onChange, type = "text", placeholder = "" }) => (
+const ModernInput = ({ label, icon: Icon, value, onChange, onBlur, type = "text", placeholder = "" }) => (
   <div className={styles.inputGroup}>
     <label className={styles.inputLabel}>
       {Icon && <Icon size={12} />} {label}
     </label>
     <input
       type={type}
+      aria-label={label}
+      onBlur={onBlur}
       value={value}
       onChange={onChange}
       placeholder={placeholder}
@@ -79,6 +82,7 @@ export const EditorPanel = () => {
     importResumeFromPdf: s.importResumeFromPdf,
   })));
   const [isModalOpen, setModalOpen] = useState(false);
+  const [editingName,setEditingName] = useState(null);
   const [expandedSection, setExpandedSection] = useState('personalDetails');
   const fileInputRef = useRef(null);
 
@@ -189,8 +193,10 @@ export const EditorPanel = () => {
                       <ModernInput
                         label="Full Name"
                         icon={User}
-                        value={resumeData.personalInfo?.name || [resumeData.personalInfo?.firstName, resumeData.personalInfo?.lastName].filter(Boolean).join(' ')}
+                        value={editingName ?? (resumeData.personalInfo?.name || [resumeData.personalInfo?.firstName, resumeData.personalInfo?.lastName].filter(Boolean).join(' '))}
+                        onBlur={() => setEditingName(null)}
                         onChange={(e) => {
+                          setEditingName(e.target.value);
                           const fullName = e.target.value.trim();
                           const parts = fullName.split(/\s+/).filter(Boolean);
                           handleUpdate('personalInfo', {
@@ -234,7 +240,7 @@ export const EditorPanel = () => {
                         <div className={styles.inputGroup}>
                           <label className={styles.textareaLabel}>Job Description</label>
                           <textarea 
-                            value={Array.isArray(exp.description) ? exp.description.join('\n') : (exp.description || '')} 
+                            value={editorLines(exp.description)}
                             onChange={(e) => updateArrayItem('experience', idx, 'description', e.target.value.split('\n'))} 
                             placeholder="• Developed X using Y resulting in Z..." 
                             rows={4}
@@ -282,7 +288,7 @@ export const EditorPanel = () => {
                         <div className={styles.inputGroup}>
                           <label className={styles.textareaLabel}>Project Details</label>
                           <textarea 
-                            value={Array.isArray(proj.description) ? proj.description.join('\n') : (proj.description || '')} 
+                            value={editorLines(proj.description)}
                             onChange={(e) => updateArrayItem('projects', idx, 'description', e.target.value.split('\n'))} 
                             placeholder="• Built a full-stack application..." 
                             rows={4}
@@ -401,7 +407,7 @@ export const EditorPanel = () => {
                             <div className={styles.inputGroup}>
                               <label className={styles.textareaLabel}>Bullet Items</label>
                               <textarea
-                                value={Array.isArray(item.bulletPoints) ? item.bulletPoints.join('\n') : (item.bulletPoints || '')}
+                                value={editorLines(item.bulletPoints)}
                                 onChange={(e) => updateArrayItem(section.key, idx, 'bulletPoints', e.target.value.split('\n'))}
                                 placeholder="Provide bullet information..."
                                 rows={3}

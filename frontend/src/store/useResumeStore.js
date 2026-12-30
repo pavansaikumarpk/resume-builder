@@ -1,3 +1,4 @@
+import {editorData} from '../utils/editorData.js';
 import {checkpoint, forgetDraft, readDraft, clearDrafts} from '../utils/draftRecovery.js';
 import { create } from 'zustand';
 import api from '../utils/api';
@@ -211,21 +212,7 @@ export const useResumeStore = create((set, get) => ({
         }
       }
       const effective=recovered ? {...data, ...recovered} : localPayload?{...data,...localPayload}:data;
-      const normalizedResume = {
-        ...effective,
-        resumeData: effective.resumeData && typeof effective.resumeData === 'object' ? effective.resumeData : {}
-      };
-
-      if (!Array.isArray(normalizedResume.resumeData.sections) || normalizedResume.resumeData.sections.length === 0) {
-        normalizedResume.resumeData.sections = [
-          { key: 'personalDetails', title: 'Personal Details', isCustom: false },
-          { key: 'summary', title: 'Professional Summary', isCustom: false },
-          { key: 'experience', title: 'Experience', isCustom: false },
-          { key: 'education', title: 'Education', isCustom: false },
-          { key: 'projects', title: 'Projects', isCustom: false },
-          { key: 'skills', title: 'Skills', isCustom: false }
-        ];
-      }
+      const normalizedResume = {...effective, resumeData: editorData(effective.resumeData)};
 
       set({
         activeResume: normalizedResume,
@@ -507,7 +494,7 @@ export const useResumeStore = create((set, get) => ({
     const normalizedName = skillName.trim();
     const categoryIndex = currentSkills.findIndex((category) =>
       (categoryId && category.id === categoryId) ||
-      (categoryName && category.category?.trim().toLowerCase() === categoryName.trim().toLowerCase())
+      (!categoryId && categoryName && category.category?.trim().toLowerCase() === categoryName.trim().toLowerCase())
     );
     const updatedSkills = currentSkills.map((category) => ({
       ...category,
@@ -588,7 +575,7 @@ export const useResumeStore = create((set, get) => ({
       .map((category) => {
         const matchesCategory =
           (categoryId && category.id === categoryId) ||
-          (categoryName && category.category?.trim().toLowerCase() === categoryName.trim().toLowerCase());
+          (!categoryId && categoryName && category.category?.trim().toLowerCase() === categoryName.trim().toLowerCase());
         if (!matchesCategory) return category;
         return {
           ...category,
@@ -596,12 +583,12 @@ export const useResumeStore = create((set, get) => ({
             if (typeof item === 'string') {
               return item.trim().toLowerCase() !== (skillName || '').trim().toLowerCase();
             }
-            if (skillId && item?.id === skillId) return false;
+            if (skillId && item?.id) return item.id !== skillId;
             return (item?.name || '').trim().toLowerCase() !== (skillName || '').trim().toLowerCase();
           })
         };
       })
-      .filter((category) => Array.isArray(category.items) && category.items.length > 0);
+      .filter(category => category.id !== categoryId || category.items.length > 0);
     updateResumeData({ ...activeResume.resumeData, skills: updatedSkills });
   },
 

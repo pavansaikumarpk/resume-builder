@@ -127,7 +127,8 @@ function quickHandler(generate) {
               maxTokens: 1750,
               temperature: 0.15,
               reasoningEffort: 'low',
-              preferBackup: true,
+              // A larger evidence set needs cross-entry selection. Keep one call either way.
+              preferBackup: input.points.length < 6,
               guardQuota: true,
               signal: AbortSignal.timeout(12000),
               jsonSchema: schema,

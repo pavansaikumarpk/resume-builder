@@ -108,3 +108,16 @@ test('Reject changed measures and reversed outcomes, retain grounded bullet rewr
  assert.deepEqual((await run('quality',input)).result.edits,[edits[2]]);
  assert.equal((await run('invalid-label',{...input,points:[{...input.points[0],origin:'z'.repeat(121)}]})).code,400);
 });
+test('Single-call routing chooses the primary for six or more points, then reuses identical results', async t=>{
+  const models=[];
+  const response={role:'',company:'',summary:'',edits:[],additions:[]};
+  t.mock.method(axios,'post',async (_,payload)=>{
+    models.push(payload.model);
+    return {data:{choices:[{message:{content:JSON.stringify(response)}}]}};
+  });
+  const complex={...body,points:Array.from({length:6},(_,i)=>({id:'p'+i,text:'Developed component '+i}))};
+  await run('route-test',body);
+  await run('route-test',complex);
+  await run('route-test',complex);
+  assert.deepEqual(models,['openai/gpt-oss-20b','openai/gpt-oss-120b']);
+});

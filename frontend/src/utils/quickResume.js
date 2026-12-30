@@ -104,6 +104,8 @@ export function quickPlan(data, jobDescription, ai = {}) {
     )
     .slice(0, 26);
   const copy = structuredClone({ ...data, sections: list(data.sections) });
+  // Preserve the original edit indexes while using repaired entry labels for the model.
+  const originalJobs = list(copy.experience).slice();
   const repairs = cleanDraft(copy);
   const context = [
     'Candidate summary: ' + repairWords(data.summary || ''),
@@ -130,12 +132,14 @@ export function quickPlan(data, jobDescription, ai = {}) {
     focused.length <= 11000 ? focused : focused.slice(0, 8000) + '\n…\n' + focused.slice(-2997);
   const request = { jobDescription: excerpt, context, points: [] };
   const sent = new Set();
+  const remainingJobs = new Set(list(copy.experience));
   for (const { id, text, section, i } of ordered) {
     if (request.points.length >= 24) break;
-    const entry=data[section][i];
-    const label = section==='projects' ? entry.name : entry.position;
-    const origin = (section==='projects' ? 'Project' : 'Experience') +
-      (typeof label==='string' && label.length<100 ? ' — '+label : '');
+    const entry = section==='experience' ? originalJobs[i] : data[section][i];
+    const isProject = section==='projects' || !remainingJobs.has(entry);
+    const label = section==='projects' ? entry.name : isProject ? '' : entry.position;
+    const origin = (isProject ? 'Project' : 'Experience') +
+      (typeof label==='string' && label.trim() && label.length<100 ? ' — '+label : '');
     const signature=JSON.stringify([section,i,text.trim()]);
     if (sent.has(signature)) continue;
     sent.add(signature);

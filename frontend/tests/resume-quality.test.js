@@ -47,3 +47,10 @@ test('Local ranking responds to different jobs and keeps customer-facing work di
   assert.equal(first('Support customers and provide customer service.'),'Provided customer support');
   assert.equal(first('Develop SQL dashboards for financial analysis.'),'Built SQL dashboards');
 });
+test('Imported project bullets are labelled as projects while preserving their original edit mapping',()=>{
+  const imported={experience:[{position:'Generative AI Projects Search – Assistant Python, Redis',description:['Built Python search tools']}]};
+  const plan=quickPlan(imported,'Develop a Python search service for documents.',{edits:[{id:'p0',text:'Developed Python search tools'}]});
+  assert.equal(plan.request.points[0].origin,'Project');
+  const draft=assembleQuick(imported,plan,new Set(plan.changes.map(c=>c.id)));
+  assert.equal(draft.projects[0].description[0],'Developed Python search tools');
+});

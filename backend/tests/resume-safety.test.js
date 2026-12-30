@@ -18,3 +18,14 @@ test('public profile omits raw import text, internal user identifiers and hidden
   assert.equal(result.resumeData.projects[0].name,'Project');
   for (const secret of ['private-id','private raw PDF','private-phone','hidden','importSource','internal']) assert.equal(encoded.includes(secret),false);
 });
+test('Public profiles honor hidden sections and entries without exposing object metadata',()=>{
+  const result=publicResumeDTO({resumeData:{
+    sections:[{key:'summary',hidden:true},{key:'personalDetails',isVisible:false},{key:'skills',hidden:true}],
+    summary:'private summary',personalInfo:{email:'private@example.invalid'},skills:['private skill'],
+    experience:[{company:'private company',isVisible:false},{company:'Example',description:[{text:'Visible bullet',extra:'private fields'},{text:'private line',hidden:true}]}],
+    projects:[{name:'private project',hidden:true},{name:'Example'}]
+  }});
+  assert.ok(!JSON.stringify(result).includes('private'));
+  assert.deepEqual(result.resumeData.experience[0].description,['Visible bullet']);
+  assert.equal(result.resumeData.projects.length,1);
+});

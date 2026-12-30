@@ -390,6 +390,15 @@ async function desktopJourney(){
   page.on('dialog',dialog=>dialog.accept());
   const button=name=>page.getByRole('button',{name,exact:true});
   const saved=()=>page.waitForResponse(r=>r.request().method()==='PUT'&&r.status()===200);
+  const nameField=page.getByRole('textbox',{name:'Full Name',exact:true});
+  await nameField.fill('');
+  await nameField.pressSequentially('Example Two Names');
+  const emailField=page.getByRole('textbox',{name:'Email',exact:true});
+  await emailField.fill('');
+  assert.equal(await nameField.inputValue(),'Example Two Names');
+  assert.ok(await button('Download PDF').isDisabled());
+  await emailField.fill('sample@example.invalid');
+  assert.ok(await button('Download PDF').isEnabled());
   await button('Delete Community').click();
   await button('Retry save').waitFor();
   await page.reload();
@@ -399,6 +408,8 @@ async function desktopJourney(){
   await Promise.all([saved(),button('Retry save').click()]);
   assert.equal(Object.hasOwn(current.resumeData,'custom_test'),false);
   assert.equal(current.resumeData.summary,'Developer');
+  assert.equal(current.resumeData.personalInfo.name,'Example Two Names');
+  assert.equal(await nameField.inputValue(),'Example Two Names');
   await button('Share').click();
   const toggle=page.getByRole('checkbox',{name:'Public Link'});
   await toggle.click();

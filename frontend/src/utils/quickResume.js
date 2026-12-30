@@ -1,3 +1,4 @@
+import {organizeDraft,localProfile,supportedRewrite} from './resumeQuality.js';
 import { focusPosting } from './roleFocus.js';
 import { repairWords, cleanDraft } from './draftCleanup.js';
 import { quickMatch, resumeEvidence, skillSourceLine } from './quickMatch.js';
@@ -72,12 +73,14 @@ export function quickPlan(data, jobDescription, ai = {}) {
   const focus = analyzeJob(evidence, jobDescription);
   const { match, choices, direct: requirements } = focus;
   const positive = requirements.join(' ');
-  const target = words(positive),
+  const target = words(positive+' '+match.mentioned.join(' ')),
     tasks = words(focus.core);
-  const score = (value) =>
-    focus.weight(value) +
+  const score = (value) => {
+    const relevance=focus.weight(value);
+    return relevance +
     [...words(value)].reduce((sum, w) => sum + (tasks.has(w) ? 3 : target.has(w) ? 1 : 0), 0) +
-    (/\d+(?:\.\d+)?%/.test(value) && focus.weight(value) > 0 ? 3 : 0);
+    (/\d+(?:\.\d+)?%/.test(value) && relevance > 0 ? 3 : 0);
+  };
   const sort = (rows, read) =>
     rows
       .map((row) => ({ row, score: score(read(row)) }))
@@ -100,21 +103,25 @@ export function quickPlan(data, jobDescription, ai = {}) {
       (a, b) => Number(alreadyListed(b, match.mentioned)) - Number(alreadyListed(a, match.mentioned)),
     )
     .slice(0, 26);
+  const copy = structuredClone({ ...data, sections: list(data.sections) });
+  // Preserve the original edit indexes while using repaired entry labels for the model.
+  const originalJobs = list(copy.experience).slice();
+  const repairs = cleanDraft(copy);
   const context = [
     'Candidate summary: ' + repairWords(data.summary || ''),
     'Roles: ' +
-      list(data.experience)
+      list(copy.experience)
         .map((x) => x?.position)
         .filter(Boolean)
         .join(' | '),
     'Projects: ' +
-      list(data.projects)
+      list(copy.projects)
         .map((x) => x?.name)
         .filter(Boolean)
         .join(' | '),
+    'Skills: ' + reduced.join(', '),
     'Education and other evidence: ' +
       resumeEvidence({ ...data, experience: [], projects: [], skills: [], summary: '' }),
-    'Skills: ' + reduced.join(', '),
   ]
     .join('\n')
     .slice(0, 2600);
@@ -124,12 +131,23 @@ export function quickPlan(data, jobDescription, ai = {}) {
   const excerpt =
     focused.length <= 11000 ? focused : focused.slice(0, 8000) + '\n…\n' + focused.slice(-2997);
   const request = { jobDescription: excerpt, context, points: [] };
-  for (const { id, text } of ordered.slice(0, 24)) {
+  const sent = new Set();
+  const remainingJobs = new Set(list(copy.experience));
+  for (const { id, text, section, i } of ordered) {
+    if (request.points.length >= 24) break;
+    const entry = section==='experience' ? originalJobs[i] : data[section][i];
+    const isProject = section==='projects' || !remainingJobs.has(entry);
+    const label = section==='projects' ? entry.name : isProject ? '' : entry.position;
+    const origin = (isProject ? 'Project' : 'Experience') +
+      (typeof label==='string' && label.trim() && label.length<100 ? ' — '+label : '');
+    const signature=JSON.stringify([section,i,text.trim()]);
+    if (sent.has(signature)) continue;
+    sent.add(signature);
     const improved = repairWords(text);
-    request.points.push({ id, text: improved.length <= 600 ? improved : text });
+    request.points.push({ id, origin, text: improved.length <= 600 ? improved : text });
     if (JSON.stringify(request).length > 18300) request.points.pop();
   }
-  const repairs = cleanDraft(structuredClone({ ...data, sections: list(data.sections) }));
+
   const filteredSkills =
     names.length > 26 && reduced.some((n) => score(n) > 0)
       ? names.filter(
@@ -187,7 +205,8 @@ export function quickPlan(data, jobDescription, ai = {}) {
   }
   // Surface rewrites ahead of unverified additions.
   const suggestions = changes.splice(0);
-  const supported = (text, source) =>
+  const supported = (text, source, summary=false) =>
+    supportedRewrite(text,source,summary) &&
     !quickMatch(source, text).notFound.some((term) => focus.optional(term)) &&
     !['C', 'Go'].some(
       (term) =>
@@ -195,11 +214,13 @@ export function quickPlan(data, jobDescription, ai = {}) {
         skillSourceLine(term.toLowerCase(), [text]) &&
         !skillSourceLine(term.toLowerCase(), [source]),
     );
-  if (ai.summary && supported(ai.summary, evidence) && ai.summary !== data.summary)
+  const usableSummary = ai.summary && supported(ai.summary, evidence,true) && ai.summary !== data.summary;
+  if (usableSummary)
     add({ kind: 'summary', text: ai.summary, original: data.summary || '' });
   for (const edit of ai.edits || []) {
     const point = points.find((p) => p.id === edit.id);
-    if (point && supported(edit.text, point.text))
+    if (point && edit.text !== point.text && supported(edit.text, point.text) &&
+      !changes.some(c=>c.point?.id===point.id || c.text===edit.text))
       add({
         kind: 'bullet',
         point,
@@ -210,6 +231,8 @@ export function quickPlan(data, jobDescription, ai = {}) {
       });
   }
   return {
+    localOnly: !request.points.length && !data.summary?.trim?.(),
+    profile: localProfile(copy, focus.useful.join(' ')),
     repairs,
     filteredSkills,
     alternatives: choices,
@@ -228,8 +251,9 @@ export function assembleQuick(original, plan, selected, rank = true, repair = tr
   const data = structuredClone(original);
   if (!Array.isArray(data.sections))
     data.sections = Object.keys(data)
-      .filter((k) => ['summary', 'experience', 'projects', 'education', 'skills'].includes(k))
+      .filter((k) => ['summary', 'experience', 'projects', 'education', 'skills', 'certifications'].includes(k))
       .map((key) => ({ key, title: key[0].toUpperCase() + key.slice(1) }));
+  data.sections = data.sections.filter(section=>section?.key);
   const { sort } = plan;
   const accepted = plan.changes.filter((c) => selected.has(c.id));
   const ensure = (key, title, custom = false) => {
@@ -239,17 +263,33 @@ export function assembleQuick(original, plan, selected, rank = true, repair = tr
       else data.sections.push(section);
     }
   };
+  // Keep original entry references across import repairs. Moved projects retain their
+  // description array, so even a changed section or project index cannot redirect an edit.
+  const originals = {experience:list(data.experience).slice(), projects:list(data.projects).slice()};
+  if (repair && plan.repairs?.length) cleanDraft(data);
+  const edits = new Map();
   for (const c of accepted) {
     if (c.kind === 'summary') {
       ensure('summary', 'Professional Summary');
       data.summary = c.text;
     }
-    if (c.kind === 'bullet') {
-      const { section, i, j } = c.point;
-      if (data[section][i].description[j] === c.original) data[section][i].description[j] = c.text;
-    }
+    if (c.kind !== 'bullet') continue;
+    const { section, i, j } = c.point;
+    const lines = originals[section]?.[i]?.description;
+    if (!Array.isArray(lines) || original[section]?.[i]?.description?.[j] !== c.original) continue;
+    if (!edits.has(lines)) edits.set(lines, new Map());
+    edits.get(lines).set(j, c.text);
   }
-  if (repair && plan.repairs?.length) cleanDraft(data);
+  // Rank only the candidate's original evidence. Model wording may change text, never order.
+  if (rank && Array.isArray(data.projects)) data.projects = sort(data.projects.filter(Boolean), join);
+  for (const entry of [...list(data.projects), ...list(data.experience)]) {
+    const lines = entry?.description;
+    if (!Array.isArray(lines)) continue;
+    const replacements = edits.get(lines);
+    const indices = lines.map((_,i)=>i);
+    const ordered = rank ? sort(indices, i=>pointText(lines[i])) : indices;
+    entry.description = ordered.map(i=>replacements?.get(i) ?? lines[i]);
+  }
   if (trim && plan.filteredSkills?.length) {
     for (const g of list(data.skills))
       if (Array.isArray(g?.items))
@@ -257,9 +297,9 @@ export function assembleQuick(original, plan, selected, rank = true, repair = tr
     data.skills = data.skills.filter((g) => !Array.isArray(g?.items) || g.items.length);
   }
   if (rank) {
-    if (Array.isArray(data.projects)) data.projects = sort(data.projects, join);
-    for (const e of [...list(data.projects), ...list(data.experience)]) {
-      if (Array.isArray(e?.description)) e.description = sort(e.description, pointText);
+    if (plan.profile && !accepted.some(c=>c.kind==='summary')) {
+      ensure('summary', 'Profile');
+      data.summary=plan.profile;
     }
     if (Array.isArray(data.skills)) {
       for (const group of data.skills)
@@ -305,6 +345,7 @@ export function assembleQuick(original, plan, selected, rank = true, repair = tr
         values.push(c.text.trim());
     data[key] = values.join('\n');
   }
+  if (rank) organizeDraft(data);
   return data;
 }
 

@@ -96,3 +96,47 @@ test('Summary numbers must come from candidate evidence with original units', as
     mock.mock.restore();
   }
 });
+test('Reject changed measures and reversed outcomes, retain grounded bullet rewrites',async t=>{
+ const input={...body,points:[
+  {id:'p1',origin:'Project — Search',text:'Reduced latency by 35%'},
+  {id:'p2',origin:'Experience',text:'Supported 25 users'},
+  {id:'p3',origin:'Experience',text:'Reduced latency by 15 ms through caching'}
+ ]};
+ const edits=[{id:'p1',text:'Increased latency by 35%'},{id:'p2',text:'Saved 25 hours'},{id:'p3',text:'Cut latency by 15 ms through caching'}];
+ const result={role:'',company:'',summary:'',edits,additions:[]};
+ t.mock.method(axios,'post',async()=>({data:{choices:[{message:{content:JSON.stringify(result)}}]}}));
+ assert.deepEqual((await run('quality',input)).result.edits,[edits[2]]);
+ assert.equal((await run('invalid-label',{...input,points:[{...input.points[0],origin:'z'.repeat(121)}]})).code,400);
+});
+test('Single-call routing chooses the primary for six or more points, then reuses identical results', async t=>{
+  const models=[];
+  const response={role:'',company:'',summary:'',edits:[],additions:[]};
+  t.mock.method(axios,'post',async (_,payload)=>{
+    models.push(payload.model);
+    return {data:{choices:[{message:{content:JSON.stringify(response)}}]}};
+  });
+  const complex={...body,points:Array.from({length:6},(_,i)=>({id:'p'+i,text:'Developed component '+i}))};
+  await run('route-test',body);
+  await run('route-test',complex);
+  await run('route-test',complex);
+  assert.deepEqual(models,['openai/gpt-oss-20b','openai/gpt-oss-120b']);
+});
+test('Quick Resume rejects swapped outcomes, reversed trends and cross-metric summaries', async t=>{
+  const input={...body,points:[
+    {id:'p0',text:'Increased revenue by 22%'},
+    {id:'p1',text:'Reduced latency by 35%'},
+    {id:'p2',text:'Reduced response time from 40 ms to 20 ms'}
+  ]};
+  const edits=[
+    {id:'p0',text:'Reduced revenue by 22%'},
+    {id:'p1',text:'Reduced costs by 35%'},
+    {id:'p2',text:'Reduced response time from 20 ms to 40 ms'}
+  ];
+  const result={role:'',company:'',summary:'Increased revenue by 35% and reduced latency by 22%.',edits,additions:[]};
+  t.mock.method(axios,'post',async()=>({data:{choices:[{message:{content:JSON.stringify(result)}}]}}));
+  const res=await run('wrong-outcomes',input);
+  assert.deepEqual(res.result.edits,[]);
+  assert.equal(res.result.summary,'');
+  result.summary='Increased revenue by 22% and reduced latency by 35%.';
+  assert.equal((await run('correct-outcomes',input)).result.summary,result.summary);
+});

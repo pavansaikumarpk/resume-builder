@@ -1,6 +1,6 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet, Link } from '@react-pdf/renderer';
-import {pointText,entryLines,skillText} from './pdfContent.js';
+import {pointText,entryLines,skillText,printableResume} from './pdfContent.js';
 
 const safeUrl = (url) => {
     if (!url) return '';
@@ -12,6 +12,13 @@ const safeUrl = (url) => {
 const formatDates = (start, end) => {
     if (start && end) return `${start} - ${end}`;
     return start || end || '';
+};
+
+// Keep short entries on one page. Oversized entries must still be able to flow.
+const canSplitEntry = entry => {
+    const lines = entryLines(entry);
+    return lines.length > 3 || lines.join(' ').length > 400 ||
+        [entry.name, entry.company, entry.position, entry.subtitle].join(' ').length > 200;
 };
 
 const getSkillString = (items) => {
@@ -87,7 +94,7 @@ const HarvardTemplate = ({ data, config }) => {
         italic: { fontFamily: config.fonts.italic },
         bulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 2, paddingLeft: 8 },
         bullet: { width: 14, fontFamily: config.fonts.bold },
-        bulletText: { flex: 1, textAlign: 'justify' },
+        bulletText: { flex: 1, textAlign: 'left' },
         sectionBlock: { marginBottom: 8 }
     });
 
@@ -107,17 +114,17 @@ const HarvardTemplate = ({ data, config }) => {
 
                 if (section.key === 'summary' && data.summary) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
-                        <Text style={{ textAlign: 'justify' }}>{data.summary}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
+                        <Text style={{ textAlign: 'left' }}>{data.summary}</Text>
                     </View>
                 );
 
                 if (section.key === 'education' && data.education?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.education.map((edu, i) => (
                             <View key={i} style={{ marginBottom: 6 }}>
-                                <View style={styles.row}>
+                                <View minPresenceAhead={21} style={styles.row}>
                                     <Text style={styles.bold}>{edu.institution}</Text>
                                     <Text>{edu.location || ''}</Text>
                                 </View>
@@ -132,10 +139,10 @@ const HarvardTemplate = ({ data, config }) => {
 
                 if (section.key === 'experience' && data.experience?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.experience.map((exp, i) => (
-                            <View key={i} style={{ marginBottom: 8 }}>
-                                <View style={styles.row}>
+                            <View key={i} wrap={canSplitEntry(exp)} style={{ marginBottom: 8 }}>
+                                <View minPresenceAhead={56} style={styles.row}>
                                     <Text style={styles.bold}>{exp.position || exp.title || exp.jobTitle}</Text>
                                     <Text>{formatDates(exp.startDate, exp.endDate)}</Text>
                                 </View>
@@ -151,7 +158,7 @@ const HarvardTemplate = ({ data, config }) => {
                                     {exp.location && <Text style={styles.italic}>{exp.location}</Text>}
                                 </View>
                                 {entryLines(exp).map((d, j) => (
-                                    <View key={j} style={styles.bulletRow}>
+                                    <View key={j} wrap={d.length > 320} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
                                     </View>
@@ -163,10 +170,10 @@ const HarvardTemplate = ({ data, config }) => {
 
                 if (section.key === 'projects' && data.projects?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.projects.map((proj, i) => (
-                            <View key={i} style={{ marginBottom: 6 }}>
-                                <View style={styles.row}>
+                            <View key={i} wrap={canSplitEntry(proj)} style={{ marginBottom: 6 }}>
+                                <View minPresenceAhead={50} style={styles.row}>
                                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                         <Text style={styles.bold}>{proj.name || proj.title}</Text>
                                         {proj.link && (
@@ -183,7 +190,7 @@ const HarvardTemplate = ({ data, config }) => {
                                     </View>
                                 )}
                                 {entryLines(proj).map((d, j) => (
-                                    <View key={j} style={styles.bulletRow}>
+                                    <View key={j} wrap={d.length > 320} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
                                     </View>
@@ -195,7 +202,7 @@ const HarvardTemplate = ({ data, config }) => {
 
                 if (section.key === 'certifications' && data.certifications?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.certifications.map((certification, i) => (
                             <View key={i} style={styles.row}>
                                 <Text style={styles.bulletText}>
@@ -210,7 +217,7 @@ const HarvardTemplate = ({ data, config }) => {
 
                 if (section.key === 'skills' && data.skills?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
@@ -224,7 +231,7 @@ const HarvardTemplate = ({ data, config }) => {
 
                 if (section.isCustom && data[section.key]) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {section.type === 'text' ? <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text> : section.type === 'bullets' ? (
                             (Array.isArray(data[section.key]) ? data[section.key] : []).map((point,j)=>(
                                 <View key={j} style={styles.row}>
@@ -295,7 +302,7 @@ const JakesTemplate = ({ data, config }) => {
         italic: { fontFamily: config.fonts.italic },
         bulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 2, paddingLeft: 12 },
         bullet: { width: 12, fontFamily: config.fonts.regular },
-        bulletText: { flex: 1, textAlign: 'justify' },
+        bulletText: { flex: 1, textAlign: 'left' },
         sectionBlock: { marginBottom: 6 }
     });
 
@@ -315,17 +322,17 @@ const JakesTemplate = ({ data, config }) => {
 
                 if (section.key === 'summary' && data.summary) return (
                     <View key={idx}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
-                        <Text style={{ textAlign: 'justify', paddingLeft: 4 }}>{data.summary}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
+                        <Text style={{ textAlign: 'left', paddingLeft: 4 }}>{data.summary}</Text>
                     </View>
                 );
 
                 if (section.key === 'education' && data.education?.length > 0) return (
                     <View key={idx}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.education.map((edu, i) => (
                             <View key={i} style={styles.sectionBlock}>
-                                <View style={styles.row}>
+                                <View minPresenceAhead={21} style={styles.row}>
                                     <Text style={styles.bold}>{edu.institution}</Text>
                                     <Text>{edu.location || ''}</Text>
                                 </View>
@@ -340,10 +347,10 @@ const JakesTemplate = ({ data, config }) => {
 
                 if (section.key === 'experience' && data.experience?.length > 0) return (
                     <View key={idx}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.experience.map((exp, i) => (
-                            <View key={i} style={styles.sectionBlock}>
-                                <View style={styles.row}>
+                            <View key={i} wrap={canSplitEntry(exp)} style={styles.sectionBlock}>
+                                <View minPresenceAhead={56} style={styles.row}>
                                     <Text style={styles.bold}>{exp.position || exp.title || exp.jobTitle}</Text>
                                     <Text>{formatDates(exp.startDate, exp.endDate)}</Text>
                                 </View>
@@ -359,7 +366,7 @@ const JakesTemplate = ({ data, config }) => {
                                     {exp.location && <Text style={styles.italic}>{exp.location}</Text>}
                                 </View>
                                 {entryLines(exp).map((d, j) => (
-                                    <View key={j} style={styles.bulletRow}>
+                                    <View key={j} wrap={d.length > 320} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
                                     </View>
@@ -371,10 +378,10 @@ const JakesTemplate = ({ data, config }) => {
 
                 if (section.key === 'projects' && data.projects?.length > 0) return (
                     <View key={idx}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.projects.map((proj, i) => (
-                            <View key={i} style={styles.sectionBlock}>
-                                <View style={styles.row}>
+                            <View key={i} wrap={canSplitEntry(proj)} style={styles.sectionBlock}>
+                                <View minPresenceAhead={50} style={styles.row}>
                                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                         <Text style={styles.bold}>{proj.name || proj.title}</Text>
                                         {proj.link && (
@@ -391,7 +398,7 @@ const JakesTemplate = ({ data, config }) => {
                                     </View>
                                 )}
                                 {entryLines(proj).map((d, j) => (
-                                    <View key={j} style={styles.bulletRow}>
+                                    <View key={j} wrap={d.length > 320} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
                                     </View>
@@ -403,7 +410,7 @@ const JakesTemplate = ({ data, config }) => {
 
                 if (section.key === 'certifications' && data.certifications?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.certifications.map((certification, i) => (
                             <View key={i} style={styles.row}>
                                 <Text style={styles.bulletText}>
@@ -418,7 +425,7 @@ const JakesTemplate = ({ data, config }) => {
 
                 if (section.key === 'skills' && data.skills?.length > 0) return (
                     <View key={idx}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
@@ -432,7 +439,7 @@ const JakesTemplate = ({ data, config }) => {
 
                 if (section.isCustom && data[section.key]) return (
                     <View key={idx}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {section.type === 'text' ? <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text> : section.type === 'bullets' ? (
                             (Array.isArray(data[section.key]) ? data[section.key] : []).map((point,j)=>(
                                 <View key={j} style={styles.row}>
@@ -491,7 +498,7 @@ const LatexTemplate = ({ data, config }) => {
         italic: { fontFamily: config.fonts.italic },
         bulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 2, paddingLeft: 12 },
         bullet: { width: 12, fontFamily: config.fonts.bold },
-        bulletText: { flex: 1, textAlign: 'justify' },
+        bulletText: { flex: 1, textAlign: 'left' },
         sectionBlock: { marginBottom: 6 }
     });
 
@@ -504,7 +511,6 @@ const LatexTemplate = ({ data, config }) => {
             <View style={styles.headerText}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 4 }}>
                     <Text style={styles.name}>{fullName}</Text>
-                    <Text>{personal.phone}</Text>
                 </View>
                 <ContactRenderer personal={personal} justify="flex-start" fontSize={config.fonts.small} />
             </View>
@@ -514,17 +520,17 @@ const LatexTemplate = ({ data, config }) => {
 
                 if (section.key === 'summary' && data.summary) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
-                        <Text style={{ textAlign: 'justify', paddingLeft: 4 }}>{data.summary}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
+                        <Text style={{ textAlign: 'left', paddingLeft: 4 }}>{data.summary}</Text>
                     </View>
                 );
 
                 if (section.key === 'education' && data.education?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.education.map((edu, i) => (
                             <View key={i} style={{ marginBottom: 6 }}>
-                                <View style={styles.row}>
+                                <View minPresenceAhead={21} style={styles.row}>
                                     <Text style={styles.bold}>{edu.degree} {edu.fieldOfStudy ? `in ${edu.fieldOfStudy}` : ''}</Text>
                                     <Text style={{ fontFamily: config.fonts.bold }}>{formatDates(edu.startDate, edu.endDate)}</Text>
                                 </View>
@@ -539,10 +545,10 @@ const LatexTemplate = ({ data, config }) => {
 
                 if (section.key === 'experience' && data.experience?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.experience.map((exp, i) => (
-                            <View key={i} style={{ marginBottom: 8 }}>
-                                <View style={styles.row}>
+                            <View key={i} wrap={canSplitEntry(exp)} style={{ marginBottom: 8 }}>
+                                <View minPresenceAhead={56} style={styles.row}>
                                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', flex: 1 }}>
                                         <Text style={styles.bold}>{exp.position || exp.title || exp.jobTitle}</Text>
                                         {exp.link && (
@@ -558,7 +564,7 @@ const LatexTemplate = ({ data, config }) => {
                                     {exp.location && <Text style={styles.italic}>{exp.location}</Text>}
                                 </View>
                                 {entryLines(exp).map((d, j) => (
-                                    <View key={j} style={styles.bulletRow}>
+                                    <View key={j} wrap={d.length > 320} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
                                     </View>
@@ -570,10 +576,10 @@ const LatexTemplate = ({ data, config }) => {
 
                 if (section.key === 'projects' && data.projects?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.projects.map((proj, i) => (
-                            <View key={i} style={{ marginBottom: 6 }}>
-                                <View style={styles.row}>
+                            <View key={i} wrap={canSplitEntry(proj)} style={{ marginBottom: 6 }}>
+                                <View minPresenceAhead={50} style={styles.row}>
                                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
                                         <Text style={styles.bold}>{proj.name || proj.title}</Text>
                                         {proj.link && (
@@ -590,7 +596,7 @@ const LatexTemplate = ({ data, config }) => {
                                     </View>
                                 )}
                                 {entryLines(proj).map((d, j) => (
-                                    <View key={j} style={styles.bulletRow}>
+                                    <View key={j} wrap={d.length > 320} style={styles.bulletRow}>
                                         <Text style={styles.bullet}>•</Text>
                                         <Text style={styles.bulletText}>{d}</Text>
                                     </View>
@@ -602,7 +608,7 @@ const LatexTemplate = ({ data, config }) => {
 
                 if (section.key === 'certifications' && data.certifications?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {data.certifications.map((certification, i) => (
                             <View key={i} style={styles.row}>
                                 <Text style={styles.bulletText}>
@@ -617,7 +623,7 @@ const LatexTemplate = ({ data, config }) => {
 
                 if (section.key === 'skills' && data.skills?.length > 0) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
@@ -635,17 +641,17 @@ const LatexTemplate = ({ data, config }) => {
                         : Array.isArray(data[section.key]) && data[section.key].length > 0
                 )) return (
                     <View key={idx} style={styles.sectionBlock}>
-                        <Text style={styles.sectionTitle}>{section.title}</Text>
+                        <Text minPresenceAhead={38} style={styles.sectionTitle}>{section.title}</Text>
                         {section.type === 'text' ? (
                             <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text>
                          ) : section.type === 'bullets' ? (
                             data[section.key].map((point, pointIndex) => {
-                                const pointText = pointText(point);
+                                const label = pointText(point);
                                 const pointDate = point && typeof point === 'object' ? (point.date || '') : '';
-                                return pointText.trim() || pointDate ? (
+                                return label.trim() || pointDate ? (
                                     <View key={pointIndex} style={{ ...styles.row, marginBottom: 3 }}>
                                         <View style={{ flexDirection: 'row', flex: 1 }}>
-                                            <Text style={styles.bulletText}>• {pointText}</Text>
+                                            <Text style={styles.bulletText}>• {label}</Text>
                                         </View>
                                         {pointDate ? <Text>{pointDate}</Text> : null}
                                     </View>
@@ -705,7 +711,7 @@ export const ResumePDF = ({ data, templateName = 'jakes-resume', documentStyle =
 
     return (
         <Document>
-            <TemplateComponent data={data} config={config} />
+            <TemplateComponent data={printableResume(data)} config={config} />
         </Document>
     );
 };

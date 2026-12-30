@@ -74,3 +74,81 @@ test('Applying to another job reuses additional sections without duplicates', ()
   assert.equal(result.sections.filter((s) => s.isCustom).length, 1);
   assert.equal(result[result.sections.at(-1).key], 'Staff training\nMentoring');
 });
+test('Engineering roles reward evidence over lists of language alternatives', () => {
+  const choice =
+    'Proficiency in at least one modern programming language, such as Python, JavaScript, TypeScript, Java, C, C#, C++, Go, Kotlin, Swift, or React.';
+  const posting =
+    'As a member of ExampleCo software engineering, develop tools. Create unit tests and verifiers. Identify bugs and edge cases. Evaluate model trajectories for accuracy. Provide structured feedback. ' +
+    choice +
+    ' Payment is made via PayPal.';
+  const data = {
+    experience: [
+      {
+        position: 'Intern',
+        description: ['Built a React UI', 'Wrote C++ regression tests and input validation'],
+      },
+    ],
+    projects: [
+      { name: 'Review', description: ['Implemented humanintheloop review and JSON schema validation'] },
+    ],
+    skills: original.skills,
+  };
+  const plan = quickPlan(data, posting, {
+    summary: 'Swift expert',
+    edits: [{ id: 'p1', text: 'Created Kotlin tests' }],
+    additions: [{ kind: 'skill', text: 'Java', quote: choice }],
+  });
+  assert.deepEqual(plan.match.notFound, []);
+  assert.deepEqual(plan.changes, []);
+  assert.ok(plan.alternatives[0].matched.includes('C++'));
+  assert.match(plan.request.jobDescription, /ExampleCo/);
+  assert.doesNotMatch(plan.request.jobDescription, /PayPal/);
+  assert.match(plan.request.points[0].text, /regression|validation/);
+  assert.match(assembleQuick(data, plan, new Set()).experience[0].description[0], /regression/);
+  assert.deepEqual(quickPlan(data, posting + ' Java required.').match.notFound, ['Java']);
+});
+test('Flattened imports can be repaired or left intact', () => {
+  const data = {
+    sections: [
+      { key: 'experience' },
+      ...['a', 'b'].map((key) => ({
+        key,
+        title: 'Additional Information',
+        type: 'text',
+        isCustom: true,
+      })),
+    ],
+    a: 'Portfolio',
+    b: '150+ coding problems',
+    experience: [
+      {
+        position: 'Example Lab Dec 2024 – Feb 2025 Software Engineering Intern Hyderabad, India',
+        description: ['Optimized memoryintensive loops'],
+      },
+      {
+        position: 'Generative AI Projects Reviewer – Review Tool Python, React',
+        description: ['Added humanintheloop review'],
+      },
+      { position: 'Docs – Search Python, Redis', description: [] },
+    ],
+  };
+  const before = structuredClone(data);
+  const plan = quickPlan(data, 'Review applications and provide feedback.');
+  const draft = assembleQuick(data, plan, new Set());
+  assert.equal(draft.experience.length, 1);
+  assert.equal(draft.experience[0].company, 'Example Lab');
+  assert.equal(draft.projects.length, 2);
+  assert.equal(draft.projects[0].description[0], 'Added human-in-the-loop review');
+  assert.equal(draft.a, 'Portfolio\n150+ coding problems');
+  assert.deepEqual(assembleQuick(data, plan, new Set(), false, false), before);
+  assert.deepEqual(data, before);
+});
+test('Shortening long skill lists keeps language matches and is reversible', () => {
+  const items = ['Debugging', ...Array.from({length:30},(_,i)=>'Tool '+i), 'Python'];
+  const data = {skills:[{category:'Skills',items}],sections:[{key:'skills'}]};
+  const plan = quickPlan(data,'Debugging required. Proficiency in one of Python, Java or Kotlin.');
+  const draft = assembleQuick(data,plan,new Set());
+  assert.equal(draft.skills[0].items.length,26);
+  assert.ok(draft.skills[0].items.includes('Python'));
+  assert.deepEqual(assembleQuick(data,plan,new Set(),false,true,false),data);
+});

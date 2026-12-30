@@ -1,3 +1,5 @@
+import { focusPosting } from './roleFocus.js';
+import { repairWords, cleanDraft } from './draftCleanup.js';
 import { quickMatch, resumeEvidence, skillSourceLine } from './quickMatch.js';
 import { alreadyListed, existingSkillNames, gapSkillKey } from './skillGapIdentity.js';
 import { pointText, skillText } from '../components/pdf/pdfContent.js';
@@ -61,19 +63,27 @@ const join = (entry) =>
   [entry?.name, entry?.position, entry?.company, ...list(entry?.description).map(pointText)]
     .filter(Boolean)
     .join(' ');
+export function analyzeJob(evidence, jd) {
+  return focusPosting(lines(jd).map(requested).filter(Boolean), evidence);
+}
 export function quickPlan(data, jobDescription, ai = {}) {
-  const jdLines = lines(jobDescription);
-  const requirements = jdLines.map(requested).filter(Boolean);
+  const jdLines = lines(jobDescription),
+    evidence = resumeEvidence(data);
+  const focus = analyzeJob(evidence, jobDescription);
+  const { match, choices, direct: requirements } = focus;
   const positive = requirements.join(' ');
   const target = words(positive),
-    evidence = resumeEvidence(data);
-  const score = (value) => [...words(value)].filter((w) => target.has(w)).length;
+    tasks = words(focus.core);
+  const score = (value) =>
+    focus.weight(value) +
+    [...words(value)].reduce((sum, w) => sum + (tasks.has(w) ? 3 : target.has(w) ? 1 : 0), 0) +
+    (/\d+(?:\.\d+)?%/.test(value) && focus.weight(value) > 0 ? 3 : 0);
   const sort = (rows, read) =>
     rows
       .map((row) => ({ row, score: score(read(row)) }))
       .sort((a, b) => b.score - a.score)
       .map((entry) => entry.row);
-  const match = quickMatch(evidence, positive);
+
   const points = [];
   for (const section of ['experience', 'projects']) {
     list(data[section]).forEach((entry, i) =>
@@ -84,37 +94,67 @@ export function quickPlan(data, jobDescription, ai = {}) {
     );
   }
   const ordered = sort(points, (p) => p.text);
+  const names = existingSkillNames(data.skills);
+  const reduced = sort(names, (x) => x)
+    .sort(
+      (a, b) => Number(alreadyListed(b, match.mentioned)) - Number(alreadyListed(a, match.mentioned)),
+    )
+    .slice(0, 26);
   const context = [
-    data.summary,
-    ...list(data.skills).map(skillText),
-    ...list(data.experience).map((x) => x?.position),
-    ...list(data.projects).map((x) => x?.name),
-    resumeEvidence({ ...data, experience: [], projects: [], skills: [], summary: '' }),
+    'Candidate summary: ' + repairWords(data.summary || ''),
+    'Roles: ' +
+      list(data.experience)
+        .map((x) => x?.position)
+        .filter(Boolean)
+        .join(' | '),
+    'Projects: ' +
+      list(data.projects)
+        .map((x) => x?.name)
+        .filter(Boolean)
+        .join(' | '),
+    'Education and other evidence: ' +
+      resumeEvidence({ ...data, experience: [], projects: [], skills: [], summary: '' }),
+    'Skills: ' + reduced.join(', '),
   ]
-    .filter(Boolean)
     .join('\n')
     .slice(0, 2600);
-  // Keep the complete posting locally. Bound the single AI call even for long postings.
+  // Keep duties and qualifications ahead of benefits and administrative boilerplate.
+  const focused =
+    [...new Set([...requirements, ...choices.map((g) => g.quote)])].join('\n') || jobDescription;
   const excerpt =
-    jobDescription.length <= 11000
-      ? jobDescription
-      : jobDescription.slice(0, 8000) + '\n…\n' + jobDescription.slice(-2997);
-  let budget = 17300 - excerpt.length - context.length;
-  const request = {
-    jobDescription: excerpt,
-    context,
-    points: ordered
-      .slice(0, 24)
-      .filter((p) => (budget -= p.text.length + 32) > 0)
-      .map(({ id, text }) => ({ id, text })),
-  };
+    focused.length <= 11000 ? focused : focused.slice(0, 8000) + '\n…\n' + focused.slice(-2997);
+  const request = { jobDescription: excerpt, context, points: [] };
+  for (const { id, text } of ordered.slice(0, 24)) {
+    const improved = repairWords(text);
+    request.points.push({ id, text: improved.length <= 600 ? improved : text });
+    if (JSON.stringify(request).length > 18300) request.points.pop();
+  }
+  const repairs = cleanDraft(structuredClone({ ...data, sections: list(data.sections) }));
+  const filteredSkills =
+    names.length > 26 && reduced.some((n) => score(n) > 0)
+      ? names.filter(
+          (n) =>
+            list(data.skills).some((g) => list(g?.items).some((x) => pointText(x) === n)) &&
+            !reduced.includes(n) &&
+            !skillSourceLine(n, requirements),
+        )
+      : [];
   const changes = [];
   const add = (change) => changes.push({ ...change, id: 'change-' + changes.length });
-  const names = existingSkillNames(data.skills);
+
   const present = new Set(words(evidence));
   const additions = (ai.additions || []).filter(
     (item) =>
       requested(item.quote) &&
+      !focus.optional(item.text) &&
+      !choices.some(
+        (g) =>
+          g.quote.toLowerCase().includes(item.quote.toLowerCase()) &&
+          !positive.toLowerCase().includes(item.quote.toLowerCase()),
+      ) &&
+      !/\b(?:native|bilingual|fluen(?:cy|t)|bachelor|master.s degree|years? of experience)\b/i.test(
+        item.text,
+      ) &&
       (item.kind !== 'skill' ||
         skillSourceLine(item.text, requirements) ||
         positive.toLowerCase().includes(item.text.toLowerCase())),
@@ -145,11 +185,21 @@ export function quickPlan(data, jobDescription, ai = {}) {
     )
       add({ kind: 'qualification', text: row.text, quote: row.quote });
   }
-  if (ai.summary && ai.summary !== data.summary)
+  // Surface rewrites ahead of unverified additions.
+  const suggestions = changes.splice(0);
+  const supported = (text, source) =>
+    !quickMatch(source, text).notFound.some((term) => focus.optional(term)) &&
+    !['C', 'Go'].some(
+      (term) =>
+        focus.optional(term) &&
+        skillSourceLine(term.toLowerCase(), [text]) &&
+        !skillSourceLine(term.toLowerCase(), [source]),
+    );
+  if (ai.summary && supported(ai.summary, evidence) && ai.summary !== data.summary)
     add({ kind: 'summary', text: ai.summary, original: data.summary || '' });
   for (const edit of ai.edits || []) {
     const point = points.find((p) => p.id === edit.id);
-    if (point)
+    if (point && supported(edit.text, point.text))
       add({
         kind: 'bullet',
         point,
@@ -160,9 +210,12 @@ export function quickPlan(data, jobDescription, ai = {}) {
       });
   }
   return {
-    shortened: excerpt !== jobDescription,
+    repairs,
+    filteredSkills,
+    alternatives: choices,
+    shortened: focused.length > 11000,
     request,
-    changes,
+    changes: [...changes, ...suggestions].map((c, i) => ({ ...c, id: 'change-' + i })),
     match,
     jdLines,
     sort,
@@ -171,7 +224,7 @@ export function quickPlan(data, jobDescription, ai = {}) {
   };
 }
 
-export function assembleQuick(original, plan, selected, rank = true) {
+export function assembleQuick(original, plan, selected, rank = true, repair = true, trim = true) {
   const data = structuredClone(original);
   if (!Array.isArray(data.sections))
     data.sections = Object.keys(data)
@@ -196,6 +249,13 @@ export function assembleQuick(original, plan, selected, rank = true) {
       if (data[section][i].description[j] === c.original) data[section][i].description[j] = c.text;
     }
   }
+  if (repair && plan.repairs?.length) cleanDraft(data);
+  if (trim && plan.filteredSkills?.length) {
+    for (const g of list(data.skills))
+      if (Array.isArray(g?.items))
+        g.items = g.items.filter((x) => !plan.filteredSkills.includes(pointText(x)));
+    data.skills = data.skills.filter((g) => !Array.isArray(g?.items) || g.items.length);
+  }
   if (rank) {
     if (Array.isArray(data.projects)) data.projects = sort(data.projects, join);
     for (const e of [...list(data.projects), ...list(data.experience)]) {
@@ -207,6 +267,7 @@ export function assembleQuick(original, plan, selected, rank = true) {
       data.skills = sort(data.skills, skillText);
     }
   }
+
   const names = existingSkillNames(data.skills);
   const skills = [];
   for (const c of accepted.filter((c) => c.kind === 'skill')) {

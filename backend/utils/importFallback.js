@@ -9,7 +9,7 @@ const headings=new Map();
 for(const [section,aliases] of Object.entries({
  summary:['Summary','Professional Summary','Profile','About Me','Career Objective','Objective','Personal Statement'],
  experience:['Experience','Work Experience','Professional Experience','Employment','Employment History','Creative Experience','Creative & Content Experience','Creative Content Experience','Internships','Relevant Experience'],
- projects:['Projects','Personal Projects','Academic Projects','Selected Projects','Selected Creative Projects','Creative Projects','Technical Projects','Portfolio Projects'],
+ projects:['Projects','Generative AI Projects','AI Projects','Machine Learning Projects','Personal Projects','Academic Projects','Selected Projects','Selected Creative Projects','Creative Projects','Technical Projects','Portfolio Projects'],
  education:['Education','Academic Background','Academic Qualifications','Qualifications'],
  skills:['Skills','Technical Skills','Core Skills','Key Skills','Competencies','Skills and Tools','Skills & Tools'],
  certifications:['Certifications','Certificates','Licenses and Certifications','Licenses & Certifications'],

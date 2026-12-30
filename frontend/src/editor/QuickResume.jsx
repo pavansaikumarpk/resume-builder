@@ -30,6 +30,8 @@ export default function QuickResume({ source, style, jd, close }) {
   const [phase, setPhase] = useState('working');
   const [excluded, setExcluded] = useState(new Set());
   const [edits, setEdits] = useState({});
+  const [repair, setRepair] = useState(true);
+  const [trim, setTrim] = useState(true);
   const [rank, setRank] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,8 +103,8 @@ export default function QuickResume({ source, style, jd, close }) {
     [choices, excluded],
   );
   const data = useMemo(
-    () => assembleQuick(source.resumeData, { ...plan, changes: choices }, selected, rank),
-    [source, plan, choices, selected, rank],
+    () => assembleQuick(source.resumeData, { ...plan, changes: choices }, selected, rank, repair, trim),
+    [source, plan, choices, selected, rank, repair, trim],
   );
   const layout = useMemo(
     () =>
@@ -316,6 +318,49 @@ export default function QuickResume({ source, style, jd, close }) {
                 />
                 Compact spacing for shorter PDFs
               </label>
+              {!!plan.repairs.length && (
+                <label className="flex items-start gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={repair}
+                    onChange={(e) => {
+                      setRepair(e.target.checked);
+                      setConfirmed(false);
+                    }}
+                  />
+                  Clean up imported formatting · {plan.repairs.join(', ')}
+                </label>
+              )}
+              {!!plan.filteredSkills.length && (
+                <details className="text-xs">
+                  <summary className="cursor-pointer">
+                    Skills ·{' '}
+                    {trim ? plan.filteredSkills.length + ' lower-priority items hidden' : 'All shown'}
+                  </summary>
+                  <label className="flex gap-2 py-2">
+                    <input
+                      type="checkbox"
+                      checked={trim}
+                      onChange={(e) => {
+                        setTrim(e.target.checked);
+                        setConfirmed(false);
+                      }}
+                    />
+                    Shorten long skill lists for this role
+                  </label>
+                  <p className="break-words">{plan.filteredSkills.join(', ')}</p>
+                </details>
+              )}
+              {plan.alternatives.map((a, i) => (
+                <details className="text-xs" key={i}>
+                  <summary className="cursor-pointer text-slate-700">
+                    {a.matched.length
+                      ? 'One option is enough · matched ' + a.matched.join(', ')
+                      : 'Choose one requirement · review the alternatives'}
+                  </summary>
+                  <p>{a.quote}</p>
+                </details>
+              ))}
               {plan.match.mentioned.length > 0 && (
                 <p className="text-xs text-emerald-800 break-words">
                   Already in your resume · {plan.match.mentioned.join(', ')}

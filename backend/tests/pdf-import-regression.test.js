@@ -124,3 +124,9 @@ test('column headers establish column reading order without splitting right-alig
  item('Python',30,86),item('Acme',250,86),item('2020',490,86),item('SQL',30,72),item('Built APIs',250,72)];
  assert.deepEqual(rowsFromTextItems(items,1).map(x=>x.text),['Asha Rao','Skills','Python','SQL','Experience','Acme 2020','Built APIs']);
 });
+test('AI project headings end the employment section',()=>{
+ const lines=['Experience','Engineering Intern','- Wrote regression tests','Generative AI Projects','Document Search','- Built search'].map((text,i)=>({page:1,line:i+1,text,font:text.startsWith('-')?'body':'head',indent:40}));
+ const result=structureFromSource(lines);
+ assert.equal(result.experience.length,1);
+ assert.deepEqual(result.projects[0].description,['Built search']);
+});

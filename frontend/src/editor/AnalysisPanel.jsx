@@ -1,7 +1,8 @@
 import React,{useMemo,useState} from 'react';
 import {Sparkles,Loader2,Target,AlertCircle,Check,Undo2,RotateCcw} from 'lucide-react';
 import {useResumeStore} from '../store/useResumeStore';
-import {quickMatch,resumeEvidence} from '../utils/quickMatch.js';
+import {analyzeJob} from '../utils/quickResume.js';
+import {resumeEvidence} from '../utils/quickMatch.js';
 import {QuickMatchResult} from '../components/QuickMatchResult';
 import FeedbackPanel from '../components/FeedbackPanel';
 
@@ -43,7 +44,7 @@ export const AnalysisPanel=({setQuick})=>{
  const jd=useResumeStore(s=>s.targetJD),setJD=useResumeStore(s=>s.setTargetJD);
  const resume=useResumeStore(s=>s.activeResume?.resumeData);
  const evidence=useMemo(()=>resumeEvidence(resume),[resume]);
- const match=useMemo(()=>quickMatch(evidence,jd),[evidence,jd]);
+ const match=useMemo(()=>analyzeJob(evidence,jd).match,[evidence,jd]);
  const loading=useResumeStore(s=>s.isTailoring),importing=useResumeStore(s=>s.isImporting);
  const error=useResumeStore(s=>s.reviewError),result=useResumeStore(s=>s.generatedBullets),session=useResumeStore(s=>s.reviewSession);
  const generate=useResumeStore(s=>s.generateRecommendations),reset=useResumeStore(s=>s.clearGeneratedBullets);

@@ -67,3 +67,32 @@ test('Provider rejection triggers local fallback without a second request', asyn
   assert.equal((await run('rejected')).code, 503);
   assert.equal(mock.mock.callCount(), 1);
 });
+test('Summary numbers must come from candidate evidence with original units', async (t) => {
+  const values = {
+    ...body,
+    jobDescription: 'Join 100,000 professionals. Optimize performance.',
+    context: 'Solved 150+ coding problems',
+    points: [{ id: 'p1', text: 'Reduced latency by 22%' }],
+  };
+  for (const [i, summary] of [
+    'Solved 150+ coding problems and reduced latency by 22%.',
+    'Helped 100,000 professionals.',
+    'Reduced latency by 22ms.',
+    'Bilingual software developer.',
+  ].entries()) {
+    const mock = t.mock.method(axios, 'post', async () => ({
+      data: {
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({ role: '', company: '', summary, edits: [], additions: [] }),
+            },
+          },
+        ],
+      },
+    }));
+    const res = await run('metrics-' + i, values);
+    assert.equal(res.result.summary, i === 0 ? summary : '');
+    mock.mock.restore();
+  }
+});

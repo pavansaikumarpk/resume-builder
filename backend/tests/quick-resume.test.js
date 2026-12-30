@@ -96,3 +96,15 @@ test('Summary numbers must come from candidate evidence with original units', as
     mock.mock.restore();
   }
 });
+test('Reject changed measures and reversed outcomes, retain grounded bullet rewrites',async t=>{
+ const input={...body,points:[
+  {id:'p1',origin:'Project — Search',text:'Reduced latency by 35%'},
+  {id:'p2',origin:'Experience',text:'Supported 25 users'},
+  {id:'p3',origin:'Experience',text:'Reduced latency by 15 ms through caching'}
+ ]};
+ const edits=[{id:'p1',text:'Increased latency by 35%'},{id:'p2',text:'Saved 25 hours'},{id:'p3',text:'Cut latency by 15 ms through caching'}];
+ const result={role:'',company:'',summary:'',edits,additions:[]};
+ t.mock.method(axios,'post',async()=>({data:{choices:[{message:{content:JSON.stringify(result)}}]}}));
+ assert.deepEqual((await run('quality',input)).result.edits,[edits[2]]);
+ assert.equal((await run('invalid-label',{...input,points:[{...input.points[0],origin:'z'.repeat(121)}]})).code,400);
+});

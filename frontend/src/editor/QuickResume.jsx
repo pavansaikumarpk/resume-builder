@@ -10,6 +10,9 @@ import api from '../utils/api';
 import { assembleQuick, quickPlan, quickTitle } from '../utils/quickResume';
 import { PdfPreview, useDocumentBlob } from './PdfPreview';
 
+import {exportIssues} from '../utils/resumeQuality.js';
+
+const unverified = plan => new Set(plan.changes.filter(c => c.quote).map(c => c.id));
 const outline =
   'rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50';
 const labels = {
@@ -27,8 +30,8 @@ export default function QuickResume({ source, style, jd, close }) {
   const navigate = useNavigate();
   const initial = useMemo(() => quickPlan(source.resumeData, jd), [source, jd]);
   const [plan, setPlan] = useState(initial);
-  const [phase, setPhase] = useState('working');
-  const [excluded, setExcluded] = useState(new Set());
+  const [phase, setPhase] = useState(initial.localOnly ? 'skipped' : 'working');
+  const [excluded, setExcluded] = useState(() => unverified(initial));
   const [edits, setEdits] = useState({});
   const [repair, setRepair] = useState(true);
   const [trim, setTrim] = useState(true);
@@ -72,6 +75,7 @@ export default function QuickResume({ source, style, jd, close }) {
     return () => el.close();
   }, []);
   useEffect(() => {
+    if (initial.localOnly) return;
     let active = true;
     const controller = new AbortController();
     pending.current = controller;
@@ -81,7 +85,9 @@ export default function QuickResume({ source, style, jd, close }) {
         .then(({ data }) => {
           if (!active || skip.current) return;
           if (!data?.success) throw Error('Unavailable');
-          setPlan(quickPlan(source.resumeData, jd, data));
+          const next = quickPlan(source.resumeData, jd, data);
+          setExcluded(unverified(next));
+          setPlan(next);
           setPhase('ready');
         })
         .catch(() => {
@@ -121,6 +127,8 @@ export default function QuickResume({ source, style, jd, close }) {
   const name = title.trim() || quickTitle(source.resumeData, plan);
   const filename = (name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 120) || 'Resume') + '.pdf';
   const canExport = !working && !busy && !custom.trim() && (!selected.size || confirmed);
+  const issues = useMemo(()=>exportIssues(data),[data]);
+  const pdfAllowed = !issues.length && canExport;
   const update = (id, keep) => {
     const next = new Set(excluded);
     if (keep) next.delete(id);
@@ -129,7 +137,7 @@ export default function QuickResume({ source, style, jd, close }) {
     setConfirmed(false);
   };
   const finish = async (save) => {
-    if (!canExport) return;
+    if (!canExport || (!save && !pdfAllowed)) return;
     setBusy(true);
     setError('');
     try {
@@ -236,8 +244,8 @@ export default function QuickResume({ source, style, jd, close }) {
             }
           >
             <div className="sticky top-0 z-10 text-center text-xs bg-amber-100 text-amber-950 py-2 px-3">
-              {working
-                ? 'Preparing a first draft…'
+              {issues.length ? 'Before downloading, add '+issues.join(' and ')+'. Save a copy to edit it.' : working
+                ? 'Tailoring your wording…'
                 : selected.size && !confirmed
                   ? 'Draft includes unconfirmed suggestions. Review before using.'
                   : 'PDF preview'}
@@ -280,13 +288,17 @@ export default function QuickResume({ source, style, jd, close }) {
                   </button>
                 </div>
               ) : phase === 'ready' ? (
-                'AI draft ready. Check each proposed fact.'
+                selected.size ? 'AI draft ready. Review the wording before you export.' : 'AI draft ready. Your original wording was retained.'
               ) : phase === 'skipped' ? (
-                'Instant draft · Local matching only.'
+                'Instant draft ready using your saved details.'
               ) : (
-                'AI unavailable. Showing local keyword matching and ordering only.'
+                'AI unavailable. Your instant draft uses your saved details and the job description.'
               )}
             </div>
+            {!!issues.length && <p role="alert" className="text-xs text-red-800">
+              Add {issues.join(' and ')} before downloading. Save a copy to edit it.
+            </p>}
+            {rank && plan.profile && <p className="text-xs text-slate-600">Profile assembled from your role, projects and matching skills. Turn off prioritization to restore the original.</p>}
             {plan.shortened && (
               <p className="text-xs text-amber-800">
                 Long posting. AI used the beginning and end. Local matching checked the full description.
@@ -304,8 +316,8 @@ export default function QuickResume({ source, style, jd, close }) {
                 />
               </label>
               <label className="flex gap-2 items-start text-xs">
-                <input type="checkbox" checked={rank} onChange={(e) => setRank(e.target.checked)} />
-                Prioritize relevant projects, bullets and skills. Keep job dates in their original order.
+                <input type="checkbox" checked={rank} onChange={(e) => {setRank(e.target.checked);setConfirmed(false)}} />
+                Organize sections, remove duplicates and put relevant evidence first. Keep job dates unchanged.
               </label>
               <label className="flex gap-2 items-start text-xs">
                 <input
@@ -389,8 +401,7 @@ export default function QuickResume({ source, style, jd, close }) {
                 </button>
               </div>
               <p className="text-xs text-slate-600">
-                Uncheck a change to revert it. Edit the suggestions directly. A job requirement alone
-                does not prove experience.
+                Missing skills and qualifications stay out of the PDF unless you select them. Only add details you can support.
               </p>
               {choices.map((c) => (
                 <article
@@ -512,6 +523,18 @@ export default function QuickResume({ source, style, jd, close }) {
               {error}
             </p>
           )}
+          {phase === 'ready' && !!selected.size && !confirmed && !custom.trim() && !extra.length && !Object.keys(edits).length && (
+            <button type="button" className={outline} disabled={busy}
+              onClick={() => {
+                setPlan(initial);
+                setExcluded(unverified(initial));
+                setEdits({});
+                setExtra([]);
+                setPhase('skipped');
+              }}>
+              Use saved wording
+            </button>
+          )}
           {!!selected.size && !working && (
             <label className="flex items-center gap-2 mr-auto text-xs font-semibold">
               <input
@@ -540,14 +563,14 @@ export default function QuickResume({ source, style, jd, close }) {
               getBlob={getBlob}
               template={source.templateName}
               filename={filename}
-              approved={!working && !custom.trim() && (!selected.size || confirmed)}
+              approved={pdfAllowed}
               busy={busy}
             />
           ) : (
             <button
               type="button"
               className="bg-cyan-700 rounded-lg px-4 py-2 text-sm text-white font-semibold flex gap-2 items-center disabled:opacity-50"
-              disabled={!canExport}
+              disabled={!pdfAllowed}
               onClick={() => finish(false)}
             >
               <Download size={16} />

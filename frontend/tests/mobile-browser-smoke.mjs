@@ -23,7 +23,7 @@ const server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const id='01234567890123456789abcd';
 const user={_id:'01234567890123456789abce',username:'Sample Student',email:'sample@example.invalid',token:'fictional-local-test-token'};
-const resume={_id:id,title:'Sample resume',templateName:'jakes-resume',isPublic:false,updatedAt:'2026-12-07T12:00:00Z',resumeData:{summary:'Developer',personalInfo:{firstName:'Sample',lastName:'Student'},experience:[{company:'Sample employer',description:['Built APIs']}],sections:[{key:'summary',title:'Professional Summary',isCustom:false},{key:'experience',title:'Experience',isCustom:false}]}};
+const resume={_id:id,title:'Sample resume',templateName:'jakes-resume',isPublic:false,updatedAt:'2026-12-07T12:00:00Z',resumeData:{summary:'Developer',personalInfo:{firstName:'Sample',lastName:'Student',email:'sample@example.invalid'},experience:[{company:'Sample employer',description:['Built APIs']}],sections:[{key:'summary',title:'Professional Summary',isCustom:false},{key:'experience',title:'Experience',isCustom:false}]}};
 const review={success:true,reviewVersion:3,reviewedPointCount:2,changedPointCount:3,skillSuggestionCount:1,jobContextStatus:'analyzed',jobContext:{company:'',role:'Backend developer internship',domain:'Backend development',domainQuote:'developing REST APIs',seniority:'Internship',seniorityQuote:'internship',priorities:[{name:'API development',kind:'requirement',jdQuote:'developing REST APIs',evidenceIds:['P2'],gap:'Confirm REST API experience.'},{name:'Java development',kind:'requirement',jdQuote:'Java applications',evidenceIds:[],gap:'Java not listed.'}]},items:[{id:'P1',kind:'text',sectionKey:'summary',sectionTitle:'Professional Summary',source:'Developer',original:'Developer',action:'modify',options:[{text:'Software developer',reason:'Clarifies role'},{text:'Backend developer',reason:'Focuses role'}],reason:'Clarifies role',priority:'high',qualityStatus:'verified'},{id:'P2',kind:'bullet',sectionKey:'experience',sectionTitle:'Experience',itemIndex:0,bulletIndex:0,original:'Built APIs',source:'Built APIs',action:'modify',options:[{text:'Built APIs serving [actual number of users] users',reason:'How many users were served?',requiresConfirmation:true}],reason:'Potential measurable impact',priority:'medium',qualityStatus:'needs_confirmation'},{id:'SUG1',kind:'skillAdd',sectionKey:'skills',sectionTitle:'JD skill suggestions',category:'Programming',source:'',original:'',action:'add',options:[{text:'Java',requiresConfirmation:true,reason:'Add if you have practical knowledge'}],reason:'Requested by the job, but not established in the supplied resume.',jdQuote:'Java applications',priority:'high',qualityStatus:'needs_confirmation',evidenceStatus:'not_evidenced',matchType:'explicit'}]};
 const checkWidth=async page=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'document overflows viewport');
 async function mobileJourney(engine,ua,width){
@@ -319,7 +319,8 @@ async function quickJourney(engine,width,firstTime=false){
   const review=dialog.getByRole('button',{name:/^Review \(/});
   await review.tap();
   await dialog.getByText(/AI unavailable/).waitFor();
-  assert.ok(await dialog.getByLabel('Keep Java').isChecked());
+  assert.equal(await dialog.getByLabel('Keep Java').isChecked(),false);
+  await dialog.getByRole('link',{name:'Download PDF'}).waitFor();
   assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   await dialog.getByLabel('Close Quick Resume').click();
   await open.click();
@@ -330,7 +331,9 @@ async function quickJourney(engine,width,firstTime=false){
   await dialog.getByText(/AI draft ready/).waitFor();
   const download=dialog.getByRole('button',{name:'Download PDF'});
   assert.ok(await download.isDisabled());
-  await dialog.getByLabel('Keep SQL').uncheck();
+  assert.equal(await dialog.getByLabel('Keep SQL').isChecked(),false);
+  await dialog.getByLabel('Keep Java').check();
+  await dialog.getByLabel('Keep Client onboarding').check();
   const confirm=dialog.getByLabel(/I confirm/);
   await confirm.check();
   await dialog.getByLabel('JD qualification wording').fill('Onboarded clients');
@@ -436,8 +439,8 @@ async function compactPreviewJourney() {
     experience: [
       {
         position: 'Intern',
-        description: Array(23).fill(
-          'Developed and tested C++ diagnostic utilities for telemetry simulation, using automated regression tests and input validation to improve software reliability.',
+        description: Array.from({length:23}, (_,i)=>
+          'Tested C++ diagnostic utility '+(i+1)+' for telemetry simulation, using automated regression tests and input validation to improve software reliability.',
         ),
       },
     ],
@@ -490,7 +493,9 @@ async function compactPreviewJourney() {
     await d.locator('canvas[data-ready=true]').first().waitFor();
     assert.ok(await d.getByLabel(/Compact spacing/).isChecked());
     assert.equal(await d.getByText(/Preview unavailable/).count(), 0);
-    console.log('Compact Quick Resume preview PASS');
+    await d.getByRole('alert').filter({hasText:/email or phone/}).waitFor();
+    assert.ok(await d.getByRole('button',{name:'Download PDF'}).isDisabled());
+    console.log('Compact Quick Resume preview and contact check PASS');
   } finally {
     await b.close();
   }

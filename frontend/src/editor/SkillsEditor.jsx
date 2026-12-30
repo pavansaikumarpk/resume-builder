@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 
 
 
@@ -118,7 +119,14 @@ import { X, Wand2, Loader2 } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 
 export const SkillsEditor = () => {
-  const { activeResume, addSkillCategory, addSkillToCategory, removeSkillFromCategory, organizeSkillsAi, isTailoring } = useResumeStore();
+  const { activeResume, addSkillCategory, addSkillToCategory, removeSkillFromCategory, organizeSkillsAi, isTailoring } = useResumeStore(useShallow(s => ({
+    activeResume: s.activeResume,
+    addSkillCategory: s.addSkillCategory,
+    addSkillToCategory: s.addSkillToCategory,
+    removeSkillFromCategory: s.removeSkillFromCategory,
+    organizeSkillsAi: s.organizeSkillsAi,
+    isTailoring: s.isTailoring,
+  })));
 
   const rawSkills = activeResume?.resumeData?.skills || [];
   // Normalize legacy string skills without generating IDs on every render.

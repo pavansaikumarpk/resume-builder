@@ -5,12 +5,19 @@ const TERMS=[
 ];
 const escape=s=>s.replace(/[.*+?^$\x7b\x7d()|[\]\\]/g,'\\$&');
 const normalize=value=>String(value||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ');
+const pattern=alias=>new RegExp('(^|[^a-z0-9_.+#])'+escape(alias)+'(?=$|[^a-z0-9_+#])','i');
+// Only retain expressions for the fixed dictionary. Never cache user-entered skills.
+const patterns=new Map(TERMS.flatMap(([,aliases])=>aliases.map(alias=>[alias,pattern(alias)])));
 function contains(text,alias){
- return new RegExp('(^|[^a-z0-9_.+#])'+escape(alias)+'(?=$|[^a-z0-9_+#])','i').test(text);
+ return (patterns.get(alias)||pattern(alias)).test(text);
 }
 export function skillSourceLine(term,lines){
  const aliases=TERMS.find(([name])=>name===term)?.[1]||[term.toLowerCase()];
- return lines.find(line=>aliases.some(alias=>contains(normalize(line),alias)));
+ const checks=aliases.map(a=>patterns.get(a)||pattern(a));
+ return lines.find(line=>{
+  const normalized=normalize(line);
+  return checks.some(check=>check.test(normalized));
+ });
 }
 export function quickMatch(resume,jd){
  const source=normalize(resume).slice(0,100000),target=normalize(jd).slice(0,30000);

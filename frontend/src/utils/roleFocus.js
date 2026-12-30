@@ -70,13 +70,14 @@ export function focusPosting(lines, evidence) {
   }
   if (!direct.length) direct.push(...examples);
   const match = quickMatch(evidence, [...direct, ...choices.map((c) => c.quote)].join(' '));
+  const directText = direct.join(" ");
   const optional = (term) =>
     choices.some(
       (group) =>
         skillSourceLine(term.toLowerCase(), [group.quote]) || skillSourceLine(term, [group.quote]),
     ) &&
-    !skillSourceLine(term, direct) &&
-    !skillSourceLine(term.toLowerCase(), direct);
+    !skillSourceLine(term, [directText]) &&
+    !skillSourceLine(term.toLowerCase(), [directText]);
   match.notFound = match.notFound.filter((term) => !optional(term));
   match.total = match.mentioned.length + match.notFound.length;
   const responsibilities = direct.filter((t) =>
@@ -85,8 +86,8 @@ export function focusPosting(lines, evidence) {
     ),
   );
   const core = responsibilities.length ? responsibilities.join(' ') : direct.join(' ');
-  const active = categories.filter(([need]) => need.test(direct.join(' ')));
+  const active = categories.filter(([need]) => need.test(directText)).map(([need, proof]) => [need.test(core) ? 6 : 3, proof]);
   const weight = (text) =>
-    active.reduce((n, [need, proof]) => n + (proof.test(text) ? (need.test(core) ? 6 : 3) : 0), 0);
+    active.reduce((n, [points, proof]) => n + (proof.test(text) ? points : 0), 0);
   return { direct, useful, choices, optional, match, weight, core };
 }

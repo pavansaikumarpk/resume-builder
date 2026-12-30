@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import React, { useState, useRef } from 'react';
 import { useResumeStore } from '../store/useResumeStore';
 import { ChevronDown, ChevronUp, GripVertical, Trash2, Github, Linkedin, Mail, Phone, MapPin, User, Plus, Briefcase, GraduationCap, Award, Loader2, Wand2, Link as LinkIcon } from 'lucide-react';
@@ -69,7 +70,14 @@ const SortableSection = ({ section, isExpanded, onToggle, children, renameSectio
 };
 
 export const EditorPanel = () => {
-  const { activeResume, updateResumeData, removeSection, renameSection, isImporting, importResumeFromPdf } = useResumeStore();
+  const { activeResume, updateResumeData, removeSection, renameSection, isImporting, importResumeFromPdf } = useResumeStore(useShallow(s => ({
+    activeResume: s.activeResume,
+    updateResumeData: s.updateResumeData,
+    removeSection: s.removeSection,
+    renameSection: s.renameSection,
+    isImporting: s.isImporting,
+    importResumeFromPdf: s.importResumeFromPdf,
+  })));
   const [isModalOpen, setModalOpen] = useState(false);
   const [expandedSection, setExpandedSection] = useState('personalDetails');
   const fileInputRef = useRef(null);

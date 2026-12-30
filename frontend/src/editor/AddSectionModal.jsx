@@ -6,7 +6,7 @@ import { useResumeStore } from '../store/useResumeStore';
 export default function AddSectionModal({ isOpen, onClose }) {
   const [title, setTitle] = useState('');
   const [type, setType] = useState('list');
-  const { addCustomSection } = useResumeStore();
+  const addCustomSection = useResumeStore(s => s.addCustomSection);
 
   useEffect(() => {
     if (!isOpen) return undefined;

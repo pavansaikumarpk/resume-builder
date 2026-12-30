@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import QuickResume from './QuickResume';
 import React, { useEffect, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -15,7 +16,16 @@ export default function WorkspacePage() {
   const navigate = useNavigate();
   const location=useLocation();
   const [showTailoredBanner,setShowTailoredBanner]=React.useState(true);
-  const { fetchActiveResume, isLoading, activeResume, isSaving, loadError, saveError, retrySave, flushPendingSave } = useResumeStore();
+  const { fetchActiveResume, isLoading, activeResume, isSaving, loadError, saveError, retrySave, flushPendingSave } = useResumeStore(useShallow(s => ({
+    fetchActiveResume: s.fetchActiveResume,
+    isLoading: s.isLoading,
+    activeResume: s.activeResume,
+    isSaving: s.isSaving,
+    loadError: s.loadError,
+    saveError: s.saveError,
+    retrySave: s.retrySave,
+    flushPendingSave: s.flushPendingSave,
+  })));
   const [isAiMode, setIsAiMode] = React.useState(false);
   const aiPanelRef = useRef(null);
   const compact=useCompactViewport();

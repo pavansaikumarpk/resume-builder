@@ -1,3 +1,4 @@
+import { useShallow } from 'zustand/react/shallow';
 import React, { useState, useEffect, useRef } from 'react';
 import { useResumeStore } from '../store/useResumeStore';
 import { Download, Share2, FileText } from 'lucide-react';
@@ -9,7 +10,14 @@ import FeedbackPanel from '../components/FeedbackPanel';
 import {PdfPreview,useDocumentBlob} from './PdfPreview';
 
 export const PreviewPanel = ({mobile=false}) => {
-  const { activeResume, toggleResumeVisibility, sharingId, shareError, documentStyle, updateDocumentStyle } = useResumeStore();
+  const { activeResume, toggleResumeVisibility, sharingId, shareError, documentStyle, updateDocumentStyle } = useResumeStore(useShallow(s => ({
+    activeResume: s.activeResume,
+    toggleResumeVisibility: s.toggleResumeVisibility,
+    sharingId: s.sharingId,
+    shareError: s.shareError,
+    documentStyle: s.documentStyle,
+    updateDocumentStyle: s.updateDocumentStyle,
+  })));
   const getBlob=useDocumentBlob();
   const [showTemplates, setShowTemplates] = useState(false);
   const [showShareMenu, setShowShareMenu] = useState(false);

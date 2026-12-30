@@ -7,6 +7,10 @@ import {readFileSync,statSync,readdirSync} from 'node:fs';
 const assets=readdirSync('dist/assets');
 assert.ok(assets.some(name=>/^pdf\.worker-[\w-]+\.js$/.test(name)), 'PDF worker needs a .js URL');
 assert.ok(!assets.some(name=>/^pdf\.worker.*\.mjs$/.test(name)), 'Unsupported PDF worker MIME type');
+const workspace=assets.find(name=>/^WorkspacePage-[\w-]+\.js$/.test(name));
+assert.ok(workspace && statSync('dist/assets/'+workspace).size<210000,'Workspace JS exceeds 210 KB');
+const previewBytes=['classic','jake','academic'].reduce((sum,name)=>sum+statSync('dist/'+name+'-preview.webp').size,0);
+assert.ok(previewBytes<200000,'Template previews exceed 200 KB');
 const builtHtml=readFileSync('dist/index.html','utf8');
 const entry=builtHtml.match(/<script\b[^>]*src="(\/assets\/[^" ]+\.js)"/);
 assert.ok(entry,'Compiled entry script missing');
@@ -413,7 +417,16 @@ async function desktopJourney(){
   await canvas.waitFor();
   assert.ok(page.workers().includes(worker),'Formatting should reuse the active PDF worker');
   console.log('Reload recovery, custom deletion, sharing retry and preview worker reuse PASS');
-  console.log('desktop 1440px resizable workspace PASS');
+  await button('Choose template').click();
+  const previews=page.locator('img[src$="-preview.webp"]');
+  assert.equal(await previews.count(),3);
+  for(const image of await previews.all()){
+   await image.scrollIntoViewIfNeeded();
+   await image.evaluate(el=>el.decode());
+  }
+  await button('Close templates').click();
+  assert.equal(await previews.count(),0);
+  console.log('desktop 1440px resizable workspace and template previews PASS');
  }finally{await browser.close();}
 }
 async function compactPreviewJourney() {

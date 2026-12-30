@@ -54,3 +54,35 @@ test('Imported project bullets are labelled as projects while preserving their o
   const draft=assembleQuick(imported,plan,new Set(plan.changes.map(c=>c.id)));
   assert.equal(draft.projects[0].description[0],'Developed Python search tools');
 });
+test('Model wording cannot push a weaker project or bullet above stronger original evidence',()=>{
+  assert.equal(supportedRewrite('Maintained regression tests for Python services','Maintained Python services'),false);
+  const projects=[
+    {name:'A',description:['Built automated regression tests for Python services','Documented boundary cases for Python services']},
+    {name:'B',description:['Maintained regression tests for Python services']}
+  ];
+  const job='Build automated regression tests for Python services and identify bugs and edge cases.';
+  const data={projects};
+  const baseline=assembleQuick(data,quickPlan(data,job),new Set());
+  const plan=quickPlan(data,job,{edits:[
+    {id:'p1',text:'Documented Python services and edge cases'},
+    {id:'p2',text:'Maintained Python service regression tests'}
+  ]});
+  assert.equal(plan.changes.filter(c=>c.kind==='bullet').length,2);
+  const result=assembleQuick(data,plan,new Set(plan.changes.map(c=>c.id)));
+  assert.deepEqual(result.projects.map(p=>p.name),baseline.projects.map(p=>p.name));
+  assert.equal(result.projects[0].description[0],baseline.projects[0].description[0]);
+  assert.equal(result.projects[1].description[0],'Maintained Python service regression tests');
+});
+test('Rejecting the AI summary gives the same profile as instant mode',()=>{
+  const jd='Build SQL dashboards and analyze returns using Python.';
+  const ai={summary:'Built SQL dashboards and analyzed returns in Python for the store performance project.'};
+  const proposal=quickPlan(source,jd,ai);
+  assert.ok(proposal.changes.some(c=>c.kind==='summary'));
+  assert.deepEqual(assembleQuick(source,proposal,new Set()),assembleQuick(source,quickPlan(source,jd),new Set()));
+});
+test('PDF checks use only printable content and do not restore hidden or raw imported data',()=>{
+  const data={personalInfo:source.personalInfo,certifications:[{name:'Course'}],importedText:'private',sections:[]};
+  assert.deepEqual(exportIssues(data),[]);
+  data.sections=[{key:'certifications',hidden:true},{key:'importedText',isCustom:true,type:'text'}];
+  assert.deepEqual(exportIssues(data),['resume content']);
+});

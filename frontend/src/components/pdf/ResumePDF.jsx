@@ -1,6 +1,6 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet, Link } from '@react-pdf/renderer';
-import {pointText,entryLines,skillText} from './pdfContent.js';
+import {pointText,entryLines,skillText,printableResume} from './pdfContent.js';
 
 const safeUrl = (url) => {
     if (!url) return '';
@@ -511,7 +511,6 @@ const LatexTemplate = ({ data, config }) => {
             <View style={styles.headerText}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 4 }}>
                     <Text style={styles.name}>{fullName}</Text>
-                    <Text>{personal.phone}</Text>
                 </View>
                 <ContactRenderer personal={personal} justify="flex-start" fontSize={config.fonts.small} />
             </View>
@@ -647,12 +646,12 @@ const LatexTemplate = ({ data, config }) => {
                             <Text style={{ paddingLeft: 4 }}>{data[section.key]}</Text>
                          ) : section.type === 'bullets' ? (
                             data[section.key].map((point, pointIndex) => {
-                                const pointText = pointText(point);
+                                const label = pointText(point);
                                 const pointDate = point && typeof point === 'object' ? (point.date || '') : '';
-                                return pointText.trim() || pointDate ? (
+                                return label.trim() || pointDate ? (
                                     <View key={pointIndex} style={{ ...styles.row, marginBottom: 3 }}>
                                         <View style={{ flexDirection: 'row', flex: 1 }}>
-                                            <Text style={styles.bulletText}>• {pointText}</Text>
+                                            <Text style={styles.bulletText}>• {label}</Text>
                                         </View>
                                         {pointDate ? <Text>{pointDate}</Text> : null}
                                     </View>
@@ -712,7 +711,7 @@ export const ResumePDF = ({ data, templateName = 'jakes-resume', documentStyle =
 
     return (
         <Document>
-            <TemplateComponent data={data} config={config} />
+            <TemplateComponent data={printableResume(data)} config={config} />
         </Document>
     );
 };

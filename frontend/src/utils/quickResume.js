@@ -232,7 +232,7 @@ export function quickPlan(data, jobDescription, ai = {}) {
   }
   return {
     localOnly: !request.points.length && !data.summary?.trim?.(),
-    profile: usableSummary ? '' : localProfile(copy, focus.useful.join(' ')),
+    profile: localProfile(copy, focus.useful.join(' ')),
     repairs,
     filteredSkills,
     alternatives: choices,
@@ -251,8 +251,9 @@ export function assembleQuick(original, plan, selected, rank = true, repair = tr
   const data = structuredClone(original);
   if (!Array.isArray(data.sections))
     data.sections = Object.keys(data)
-      .filter((k) => ['summary', 'experience', 'projects', 'education', 'skills'].includes(k))
+      .filter((k) => ['summary', 'experience', 'projects', 'education', 'skills', 'certifications'].includes(k))
       .map((key) => ({ key, title: key[0].toUpperCase() + key.slice(1) }));
+  data.sections = data.sections.filter(section=>section?.key);
   const { sort } = plan;
   const accepted = plan.changes.filter((c) => selected.has(c.id));
   const ensure = (key, title, custom = false) => {
@@ -262,17 +263,33 @@ export function assembleQuick(original, plan, selected, rank = true, repair = tr
       else data.sections.push(section);
     }
   };
+  // Keep original entry references across import repairs. Moved projects retain their
+  // description array, so even a changed section or project index cannot redirect an edit.
+  const originals = {experience:list(data.experience).slice(), projects:list(data.projects).slice()};
+  if (repair && plan.repairs?.length) cleanDraft(data);
+  const edits = new Map();
   for (const c of accepted) {
     if (c.kind === 'summary') {
       ensure('summary', 'Professional Summary');
       data.summary = c.text;
     }
-    if (c.kind === 'bullet') {
-      const { section, i, j } = c.point;
-      if (data[section][i].description[j] === c.original) data[section][i].description[j] = c.text;
-    }
+    if (c.kind !== 'bullet') continue;
+    const { section, i, j } = c.point;
+    const lines = originals[section]?.[i]?.description;
+    if (!Array.isArray(lines) || original[section]?.[i]?.description?.[j] !== c.original) continue;
+    if (!edits.has(lines)) edits.set(lines, new Map());
+    edits.get(lines).set(j, c.text);
   }
-  if (repair && plan.repairs?.length) cleanDraft(data);
+  // Rank only the candidate's original evidence. Model wording may change text, never order.
+  if (rank && Array.isArray(data.projects)) data.projects = sort(data.projects.filter(Boolean), join);
+  for (const entry of [...list(data.projects), ...list(data.experience)]) {
+    const lines = entry?.description;
+    if (!Array.isArray(lines)) continue;
+    const replacements = edits.get(lines);
+    const indices = lines.map((_,i)=>i);
+    const ordered = rank ? sort(indices, i=>pointText(lines[i])) : indices;
+    entry.description = ordered.map(i=>replacements?.get(i) ?? lines[i]);
+  }
   if (trim && plan.filteredSkills?.length) {
     for (const g of list(data.skills))
       if (Array.isArray(g?.items))
@@ -283,10 +300,6 @@ export function assembleQuick(original, plan, selected, rank = true, repair = tr
     if (plan.profile && !accepted.some(c=>c.kind==='summary')) {
       ensure('summary', 'Profile');
       data.summary=plan.profile;
-    }
-    if (Array.isArray(data.projects)) data.projects = sort(data.projects.filter(Boolean), join);
-    for (const e of [...list(data.projects), ...list(data.experience)]) {
-      if (Array.isArray(e?.description)) e.description = sort(e.description, pointText);
     }
     if (Array.isArray(data.skills)) {
       for (const group of data.skills)

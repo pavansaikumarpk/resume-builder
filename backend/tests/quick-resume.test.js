@@ -121,3 +121,22 @@ test('Single-call routing chooses the primary for six or more points, then reuse
   await run('route-test',complex);
   assert.deepEqual(models,['openai/gpt-oss-20b','openai/gpt-oss-120b']);
 });
+test('Quick Resume rejects swapped outcomes, reversed trends and cross-metric summaries', async t=>{
+  const input={...body,points:[
+    {id:'p0',text:'Increased revenue by 22%'},
+    {id:'p1',text:'Reduced latency by 35%'},
+    {id:'p2',text:'Reduced response time from 40 ms to 20 ms'}
+  ]};
+  const edits=[
+    {id:'p0',text:'Reduced revenue by 22%'},
+    {id:'p1',text:'Reduced costs by 35%'},
+    {id:'p2',text:'Reduced response time from 20 ms to 40 ms'}
+  ];
+  const result={role:'',company:'',summary:'Increased revenue by 35% and reduced latency by 22%.',edits,additions:[]};
+  t.mock.method(axios,'post',async()=>({data:{choices:[{message:{content:JSON.stringify(result)}}]}}));
+  const res=await run('wrong-outcomes',input);
+  assert.deepEqual(res.result.edits,[]);
+  assert.equal(res.result.summary,'');
+  result.summary='Increased revenue by 22% and reduced latency by 35%.';
+  assert.equal((await run('correct-outcomes',input)).result.summary,result.summary);
+});

@@ -1,12 +1,8 @@
-import { pointText, skillText, entryLines } from '../components/pdf/pdfContent.js';
+import { pointText, skillText, entryLines, printableResume, sectionTitles as titles } from '../components/pdf/pdfContent.js';
 import { quickMatch } from './quickMatch.js';
 
 const list = value => Array.isArray(value) ? value : [];
 const clean = value => typeof value === 'string' ? value.trim().replace(/\s+/g,' ') : '';
-const titles = {
-  personalDetails: 'Personal Details', summary: 'Professional Summary', experience: 'Experience',
-  projects: 'Projects', skills: 'Skills', education: 'Education', certifications: 'Certifications'
-};
 // Never promote a responsibility ("responsible for") into a completed achievement.
 export function polishLine(value) {
   if (typeof value !== 'string') return value;
@@ -73,13 +69,7 @@ export function exportIssues(data) {
   if (!name || /^(?:your name|full name|first name|name here)$/i.test(name)) issues.push('your name');
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(p.email)) &&
       String(p.phone||'').replace(/\D/g,'').length<7) issues.push('an email or phone number');
-  if (!list(data.sections).some(s=>{
-    if (s.key==='personalDetails') return false;
-    const value=data[s.key];
-    if (typeof value==='string') return clean(value);
-    return list(value).some(e=>s.key==='skills'?skillText(e).trim():
-      entryLines(e).length || [e?.name,e?.company,e?.position,e?.title,e?.degree,e?.institution].some(clean));
-  })) issues.push('resume content');
+  if (!printableResume(data).sections.length) issues.push('resume content');
   return issues;
 }
 
@@ -87,16 +77,27 @@ const generic=/\b(?:results[- ]driven|highly motivated|self[- ]starter|dynamic p
 const tokens=s=>new Set((clean(s).toLowerCase().match(/[\p{L}][\p{L}\d+#.-]{2,}/gu)||[])
   .map(word=>word.replace(/\.+$/,'')).filter(word=>!['and','the','for','with','from','using','that','was','are'].includes(word)));
 const figures=s=>s.match(/\d+(?:[.,]\d+)*(?:%|\+|x\b|ms\b)?/gi)||[];
+// A matching tool alone does not establish responsibility for a task.
+const claimFamilies = [
+  /\b(?:unit tests?|unit testing)\b/i,
+  /\bregression test(?:s|ing)?\b/i,
+  /\b(?:code reviews?|review(?:ed|ing) code)\b/i,
+  /\b(?:production|deployed|deployment|deploying)\b/i,
+  /\b(?:trained|training|fine[- ]tun\w+)\b/i,
+  /\b(?:managed|supervised|directed|led|leadership|headed)\b/i,
+  /\b(?:owned|ownership)\b/i,
+  /\b(?:edge cases?|boundary cases?)\b/i,
+];
 export function supportedRewrite(text,source,summary=false) {
   if (!clean(text) || generic.test(text) || /https?:\/\/|@|\[.*?\]|\b(?:native speaker|bilingual|fluent in|years? of experience)\b/i.test(text)) return false;
   if (quickMatch(source,text).notFound.length) return false;
+  if (claimFamilies.some(pattern=>pattern.test(text) && !pattern.test(source))) return false;
   const before=figures(source), after=figures(text);
   if (summary ? after.some(x=>!before.includes(x)) : before.sort().join('|')!==after.sort().join('|')) return false;
   const original=tokens(source);
   const overlap=[...tokens(text)].filter(word=>original.has(word));
 
 
-  if (/\b(?:led|managed|owned|directed|supervised)\b/i.test(text) && !/\b(?:led|managed|owned|directed|supervised|leadership)\b/i.test(source)) return false;
   if (summary) return overlap.length>=3 && clean(text).split(' ').length>=10 && text.length<=420;
   if (overlap.length<Math.min(2,Math.max(1,original.size-1)) || text.length>Math.max(120,source.length*1.55)) return false;
   return !quickMatch(text,source).notFound.length;

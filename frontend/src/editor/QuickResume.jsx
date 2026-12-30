@@ -298,7 +298,7 @@ export default function QuickResume({ source, style, jd, close }) {
             {!!issues.length && <p role="alert" className="text-xs text-red-800">
               Add {issues.join(' and ')} before downloading. Save a copy to edit it.
             </p>}
-            {rank && plan.profile && <p className="text-xs text-slate-600">Profile assembled from your role, projects and matching skills. Turn off prioritization to restore the original.</p>}
+            {rank && plan.profile && !choices.some(c=>c.kind==='summary' && selected.has(c.id)) && <p className="text-xs text-slate-600">Profile assembled from your role, projects and matching skills. Turn off prioritization to restore the original.</p>}
             {plan.shortened && (
               <p className="text-xs text-amber-800">
                 Long posting. AI used the beginning and end. Local matching checked the full description.

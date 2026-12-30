@@ -26,13 +26,29 @@ function containsTerm(quote, text) {
   return new RegExp('(?:^|[^a-z0-9_+#])' + escaped + '(?=$|[^a-z0-9_+#])', 'i').test(quote);
 }
 const figures = (s) => (s.match(/(?:[$€£₹]|[-+](?=\d))?\d+(?:[.,]\d+)*(?:%|\+|\s?(?:x|ms|seconds?|minutes?|hours?|days?|months?|years?|users?|customers?|requests?|GB|MB|KB|million|billion|k)\b)?/gi)||[]).map(v=>v.toLowerCase().replace(/\s/g,''));
-const numbers = (s) => JSON.stringify(figures(s).sort());
+// Keep units and order. A rewrite cannot swap a baseline with an outcome.
+const numbers = s => JSON.stringify(figures(s));
+const down = /\b(?:reduc(?:e|ed|ing)|decreased?|cut|lowered|dropped|saved|shortened)\b/i;
+const up = /\b(?:increased?|grew|raised|boosted|doubled|expanded)\b/i;
+const measures = [
+  /\b(?:latency|response time|runtime|load time)\b/i, /\b(?:revenue|sales)\b/i,
+  /\b(?:costs?|spending|expenses?)\b/i, /\b(?:accuracy|precision)\b/i,
+  /\b(?:throughput|requests per second)\b/i, /\b(?:users?|customers?)\b/i,
+  /\b(?:errors?|defects?|failures?)\b/i, /\b(?:conversion|conversions)\b/i
+];
+function compatibleOutcome(source, text) {
+  if ((down.test(source) && !up.test(source) && up.test(text)) ||
+      (up.test(source) && !down.test(source) && down.test(text))) return false;
+  return !figures(text).length || measures.every(pattern => !pattern.test(text) || pattern.test(source));
+}
 const sensitiveClaim = /\b(?:native|bilingual|fluent|fluency|years? (?:of )?experience)\b/i;
 function groundedSummary(text, input) {
-  const sources = [input.context, ...input.points.map((p) => p.text)];
+  const sources = [...input.context.split('\n'), ...input.points.map(p=>p.text)];
   if (text.length > 480 || text.split(/\s+/).length > 60 || sensitiveClaim.test(text)) return false;
   // A number in the posting (pay, community size) is never candidate evidence.
-  return figures(text).every((n) => sources.some((source) => figures(source).includes(n)));
+  return text.split(/(?<=[.!?;])\s+|,?\s+(?:and|while)\s+(?=[a-z]+ed\b|cut\b|grew\b)/i)
+    .every(clause => figures(clause).every(n => sources.some(source =>
+      figures(source).includes(n) && compatibleOutcome(source, clause))));
 }
 function normalize(result, input) {
   if (!matchesStructuredSchema(result, schema)) throw Error('Invalid draft');
@@ -55,7 +71,7 @@ function normalize(result, input) {
       text.length > 450 ||
       sensitiveClaim.test(text) ||
       /\b(?:results[- ]driven|highly motivated|proven track record)\b/i.test(text) ||
-      (/\b(?:reduced|decreased|cut|lowered)\b/i.test(point.text) && /\b(?:increased|grew|raised)\b/i.test(text) && !/\b(?:increased|grew|raised)\b/i.test(point.text)) ||
+      !compatibleOutcome(point.text,text) ||
       numbers(text) !== numbers(point.text)
     )
       continue;

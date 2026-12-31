@@ -1,5 +1,10 @@
 // Only repair well-known word joins. Never run substitutions over names, URLs or raw source text.
 const joined = {
+  highquality: 'high-quality',
+  performancecritical: 'performance-critical',
+  resumetailoring: 'resume tailoring',
+  keywordextraction: 'keyword extraction',
+  jsonschema: 'JSON schema',
   earlycareer: 'early-career',
   handson: 'hands-on',
   fullstack: 'full-stack',
@@ -17,7 +22,8 @@ const joined = {
 };
 export function repairWords(value) {
   if (typeof value !== 'string') return value;
-  return value.replace(/https?:\/\/\S+|\b[a-z]+\b/gi, (word) => {
+  return value.replace(/https?:\/\/\S+|[\u2010\u2011]|\b[a-z]+\b/gi, (word) => {
+    if (word === '\u2010' || word === '\u2011') return '-';
     const replacement = Object.hasOwn(joined, word.toLowerCase()) ? joined[word.toLowerCase()] : null;
     return replacement
       ? /^[A-Z]/.test(word)
@@ -46,6 +52,14 @@ export function cleanDraft(data) {
   ]) {
     if (Array.isArray(item?.description)) item.description = item.description.map(fix);
   }
+  for (const edu of Array.isArray(data.education) ? data.education : []) {
+    if (!edu || edu.startDate || edu.endDate || typeof edu.institution !== 'string') continue;
+    const dates = edu.institution.match(/^(.+?)\s+((?:19|20)\d{2})\s*[-–—]\s*((?:19|20)\d{2}|Present)$/i);
+    if (dates && !(Number(dates[3]) < Number(dates[2]))) {
+      [edu.institution, edu.startDate, edu.endDate] = dates.slice(1);
+      repairs.add('separated education dates');
+    }
+  }
   let projects = false;
   const moved = [];
   if (Array.isArray(data.experience))
@@ -70,7 +84,9 @@ export function cleanDraft(data) {
         projects = false;
         return true;
       }
-      moved.push({ ...item, name: tools?.[1] || title, ...(tools ? { subtitle: tools[2] } : {}) });
+      item.name = tools?.[1] || title;
+      if (tools) item.subtitle = tools[2];
+      moved.push(item);
       return false;
     });
   if (moved.length) {
@@ -83,10 +99,33 @@ export function cleanDraft(data) {
       });
     repairs.add('separated projects from employment');
   }
+  // Fallback PDF imports leave unparsed header lines in Additional Information.
+  // Move only standalone, recognizable fields. Preserve ambiguous lines verbatim.
+  const personal = data.personalInfo || data.personalDetails;
   const seen = new Map();
   data.sections = data.sections.filter((s) => {
     if (!s.isCustom || !/^additional information$/i.test(s.title?.trim())) return true;
-    const value = data[s.key];
+    if (s.hidden || s.isVisible === false) return true;
+    let value = data[s.key];
+    if (personal && typeof personal === 'object' && typeof value === 'string' && s.type === 'text') {
+      const remaining = value.split(/\r?\n/).filter(line => {
+        const text = line.trim();
+        const website = /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|in|me|app|ai|co)(?:\/[^\s]*)?$/i;
+        const headline = /^(?:[\p{L}+#.]+ ){1,6}(?:Engineer|Developer|Analyst|Designer|Consultant|Manager|Scientist|Architect|Specialist)$/iu;
+        const field = website.test(text) ? 'website' : headline.test(text) ? 'headline' : null;
+        if (!field || (personal[field] && personal[field] !== text)) return true;
+        personal[field] = text;
+        repairs.add('restored header details');
+        return false;
+      });
+      if (remaining.length !== value.split(/\r?\n/).length) {
+        value = data[s.key] = remaining.join('\n').trim();
+        if (!value) {
+          delete data[s.key];
+          return false;
+        }
+      }
+    }
     if (typeof value !== 'string' && !Array.isArray(value)) return true;
     const type = s.type + ':' + typeof value;
     if (!seen.has(type)) {

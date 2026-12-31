@@ -13,7 +13,9 @@ test('Each template exports complete, extractable sections even with incomplete 
   t.after(() => vite.close());
   const {ResumePDF} = await vite.ssrLoadModule('/src/components/pdf/ResumePDF.jsx');
   const data = {
-    personalInfo:{name:'Test Candidate',phone:'1234567890',email:'test@example.invalid'},
+    personalInfo:{name:'Test Candidate',headline:'Software Engineer',website:'example.com',phone:'1234567890',email:'test@example.invalid'},
+    skills:[{category:'Programming',items:['Python','SQL']}],
+    summary:'Built end-to-end AI-powered tools with human-in-the-loop review.',
     projects:[{name:'Document search',description:['Reduced query latency by 35% using Redis.']}],
     certifications:[{name:'Cloud Fundamentals'}],
     custom_awards:[{text:'Design award',date:'2024'},'Research fellowship'],
@@ -34,7 +36,7 @@ test('Each template exports complete, extractable sections even with incomplete 
         assert.equal(doc.numPages,1);
         const page=await doc.getPage(1);
         const text=(await page.getTextContent()).items.map(item=>item.str).join(' ').replace(/\s+/g,' ');
-        for (const term of ['1234567890','Cloud Fundamentals','Design award','2024','Research fellowship','35%']) {
+        for (const term of ['Software Engineer','example.com','Python','end-to-end','human-in-the-loop','1234567890','Cloud Fundamentals','Design award','2024','Research fellowship','35%']) {
           assert.equal(text.split(term).length,2,term+' must appear exactly once');
         }
         assert.doesNotMatch(text,/empty section/i);

@@ -57,13 +57,16 @@ const ContactRenderer = ({ personal, justify, fontSize }) => {
     if (personal.email) items.push({ type: 'text', val: personal.email });
     if (personal.linkedin) items.push({ type: 'link', val: personal.linkedin, label: personal.linkedinLabel || 'LinkedIn' });
     if (personal.github) items.push({ type: 'link', val: personal.github, label: personal.githubLabel || 'GitHub' });
+    if (personal.website) items.push({ type: 'link', val: personal.website, label: personal.website });
     if (personal.location) items.push({ type: 'text', val: personal.location });
     
-    if (items.length === 0) return null;
+    if (!items.length && !personal.headline) return null;
 
     const alignVal = justify === 'center' ? 'center' : (justify === 'flex-start' ? 'flex-start' : 'flex-end');
 
     return (
+        <View>
+        {personal.headline && <Text style={{ textAlign: justify === 'center' ? 'center' : 'left', fontSize: fontSize + 1, marginBottom: 4 }}>{personal.headline}</Text>}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: alignVal, marginBottom: 8 }}>
             {items.map((item, index) => (
                 <View key={index} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
@@ -80,6 +83,7 @@ const ContactRenderer = ({ personal, justify, fontSize }) => {
                 </View>
             ))}
         </View>
+        </View>
     );
 };
 
@@ -87,7 +91,7 @@ const HarvardTemplate = ({ data, config }) => {
     const styles = StyleSheet.create({
         page: { fontFamily: config.fonts.regular, fontSize: config.fonts.size, padding: config.layout.padding, color: '#000', lineHeight: config.layout.lineHeight },
         headerText: { textAlign: 'center', marginBottom: 10 },
-        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, textTransform: 'uppercase', marginBottom: 24 },
+        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, textTransform: 'uppercase', marginBottom: 4 },
         sectionTitle: { fontFamily: config.fonts.bold, fontSize: config.fonts.h2, textTransform: 'uppercase', borderTopWidth: 1, borderTopColor: '#000', borderBottomWidth: 1, borderBottomColor: '#000', paddingVertical: 2, marginBottom: 4, marginTop: 10, textAlign: 'center' },
         row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 1 },
         bold: { fontFamily: config.fonts.bold, fontSize: config.fonts.h3 },
@@ -221,8 +225,10 @@ const HarvardTemplate = ({ data, config }) => {
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
-                                    <Text style={{ fontFamily: config.fonts.bold }}>{group?.category || 'Skills'}: </Text>
-                                    <Text style={styles.bulletText}>{skillText(group)}</Text>
+                                    <Text style={styles.bulletText}>
+                                        {group?.category && <Text style={{ fontFamily: config.fonts.bold }}>{group.category}: </Text>}
+                                        {skillText(group)}
+                                    </Text>
                                 </View>
                             ))}
                         </View>
@@ -283,7 +289,7 @@ const JakesTemplate = ({ data, config }) => {
     const styles = StyleSheet.create({
         page: { padding: config.layout.padding, fontFamily: config.fonts.regular, fontSize: config.fonts.size, color: '#000', lineHeight: config.layout.lineHeight },
         header: { textAlign: 'center', marginBottom: 8 },
-        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 24 },
+        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
         
         sectionTitle: { 
             fontFamily: config.fonts.bold, 
@@ -429,8 +435,10 @@ const JakesTemplate = ({ data, config }) => {
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
-                                    <Text style={{ fontFamily: config.fonts.bold }}>{group?.category || 'Skills'}: </Text>
-                                    <Text style={styles.bulletText}>{skillText(group)}</Text>
+                                    <Text style={styles.bulletText}>
+                                        {group?.category && <Text style={{ fontFamily: config.fonts.bold }}>{group.category}: </Text>}
+                                        {skillText(group)}
+                                    </Text>
                                 </View>
                             ))}
                         </View>
@@ -491,7 +499,7 @@ const LatexTemplate = ({ data, config }) => {
     const styles = StyleSheet.create({
         page: { fontFamily: config.fonts.regular, fontSize: config.fonts.size, padding: config.layout.padding, color: '#000', lineHeight: config.layout.lineHeight },
         headerText: { textAlign: 'left', marginBottom: 10 },
-        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, marginBottom: 24 },
+        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, marginBottom: 4 },
         sectionTitle: { fontFamily: config.fonts.bold, fontSize: config.fonts.h2, textTransform: 'uppercase', borderBottomWidth: 1.5, borderBottomColor: '#000', paddingBottom: 2, marginBottom: 6, marginTop: 10 },
         row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 1 },
         bold: { fontFamily: config.fonts.bold, fontSize: config.fonts.h3 },
@@ -627,8 +635,10 @@ const LatexTemplate = ({ data, config }) => {
                         <View style={{ paddingLeft: 4 }}>
                             {data.skills.map((group, j) => (
                                 <View key={j} style={{ flexDirection: 'row', alignItems: 'flex-start', marginBottom: 2 }}>
-                                    <Text style={{ fontFamily: config.fonts.bold }}>{group?.category || 'Skills'}: </Text>
-                                    <Text style={styles.bulletText}>{skillText(group)}</Text>
+                                    <Text style={styles.bulletText}>
+                                        {group?.category && <Text style={{ fontFamily: config.fonts.bold }}>{group.category}: </Text>}
+                                        {skillText(group)}
+                                    </Text>
                                 </View>
                             ))}
                         </View>

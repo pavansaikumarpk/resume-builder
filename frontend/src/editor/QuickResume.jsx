@@ -10,6 +10,7 @@ import api from '../utils/api';
 import { assembleQuick, quickPlan, quickTitle } from '../utils/quickResume';
 import { PdfPreview, useDocumentBlob } from './PdfPreview';
 
+import { printableResume } from '../components/pdf/pdfContent.js';
 import {exportIssues} from '../utils/resumeQuality.js';
 
 const unverified = plan => new Set(plan.changes.filter(c => c.quote).map(c => c.id));
@@ -317,7 +318,7 @@ export default function QuickResume({ source, style, jd, close }) {
               </label>
               <label className="flex gap-2 items-start text-xs">
                 <input type="checkbox" checked={rank} onChange={(e) => {setRank(e.target.checked);setConfirmed(false)}} />
-                Organize sections, remove duplicates and put relevant evidence first. Keep job dates unchanged.
+                Prioritize matching work or projects and remove duplicates. Keep job order and dates.
               </label>
               <label className="flex gap-2 items-start text-xs">
                 <input
@@ -330,6 +331,9 @@ export default function QuickResume({ source, style, jd, close }) {
                 />
                 Compact spacing for shorter PDFs
               </label>
+              {rank && <p className="text-xs text-slate-600">
+                Section order · {printableResume(data).sections.map(s => s.title).join(' → ')}
+              </p>}
               {!!plan.repairs.length && (
                 <label className="flex items-start gap-2 text-xs">
                   <input

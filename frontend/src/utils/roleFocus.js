@@ -5,6 +5,9 @@ const admin =
   /^(?:about the (?:job|role)|advantages of |benefits\b|payment\b|to get started\b|you(?:'ll| will) receive|projects are paid|choose which projects|work on your own schedule|this (?:job|position) is only available|those located outside|paypal\b|we will never ask|some contributors\b|our platform offers|this is an independent contractor)/i;
 const alternative = /\b(?:at least one|any one|one (?:of|or more)|either)\b/i;
 const categories = [
+  [/\b(?:prompts?|prompting)\b/i, /\b(?:prompts?|prompting|few[- ]shot|zero[- ]shot)\b/i],
+  [/\b(?:hallucinations?|inconsistencies|evaluate outputs|test llm outputs)\b/i,
+   /\b(?:hallucinations?|inconsistencies|citations?|grounding|evaluat(?:e|ed|ion)|factual accuracy)\b/i],
   [
     /\b(?:unit tests?|tests?|testing|verifiers?)\b/i,
     /\b(?:test(?:s|ing|ed)?|junit|pytest|regression|verifiers?)\b/i,

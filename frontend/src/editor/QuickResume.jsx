@@ -86,7 +86,7 @@ export default function QuickResume({ source, style, jd, close }) {
         .then(({ data }) => {
           if (!active || skip.current) return;
           if (!data?.success) throw Error('Unavailable');
-          const next = quickPlan(source.resumeData, jd, data);
+          const next = initial.refine(data);
           setExcluded(unverified(next));
           setPlan(next);
           setPhase('ready');
@@ -113,6 +113,10 @@ export default function QuickResume({ source, style, jd, close }) {
     () => assembleQuick(source.resumeData, { ...plan, changes: choices }, selected, rank, repair, trim),
     [source, plan, choices, selected, rank, repair, trim],
   );
+  const [filter, setFilter] = useState('all');
+  const additions = choices.filter(c => c.quote);
+  const visibleChoices = choices.filter(c => filter === 'all' ||
+    (filter === 'verify' ? c.quote : !c.quote));
   const layout = useMemo(
     () =>
       compact
@@ -240,15 +244,15 @@ export default function QuickResume({ source, style, jd, close }) {
         <div className="quick-body flex-1 min-h-0 overflow-hidden lg:grid lg:grid-cols-[minmax(320px,39%)_1fr]">
           <section
             className={
-              'bg-zinc-800 lg:col-start-2 lg:row-start-1 overflow-auto relative ' +
+              'bg-slate-200 lg:col-start-2 lg:row-start-1 overflow-auto relative ' +
               (view === 'pdf' ? '' : 'inactive')
             }
           >
-            <div className="sticky top-0 z-10 text-center text-xs bg-amber-100 text-amber-950 py-2 px-3">
+            <div className="text-center text-xs bg-slate-800 text-white py-2 px-3">
               {issues.length ? 'Before downloading, add '+issues.join(' and ')+'. Save a copy to edit it.' : working
                 ? 'Tailoring your wording…'
                 : selected.size && !confirmed
-                  ? 'Draft includes unconfirmed suggestions. Review before using.'
+                  ? 'Review selected edits before downloading.'
                   : 'PDF preview'}
             </div>
             <PdfPreview
@@ -306,67 +310,82 @@ export default function QuickResume({ source, style, jd, close }) {
               </p>
             )}
             <fieldset disabled={working || busy} className="min-w-0 space-y-3">
-              <label className="block text-xs font-semibold">
-                File name
-                <input
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder={quickTitle(source.resumeData, plan)}
-                  maxLength={120}
-                  className="mt-1 block w-full rounded-lg border p-2 text-sm font-normal"
-                />
-              </label>
-              <label className="flex gap-2 items-start text-xs">
-                <input type="checkbox" checked={rank} onChange={(e) => {setRank(e.target.checked);setConfirmed(false)}} />
-                Prioritize matching work or projects and remove duplicates. Keep job order and dates.
-              </label>
-              <label className="flex gap-2 items-start text-xs">
-                <input
-                  type="checkbox"
-                  checked={compact}
-                  onChange={(e) => {
-                    manualLayout.current = true;
-                    setCompact(e.target.checked);
-                  }}
-                />
-                Compact spacing for shorter PDFs
-              </label>
-              {rank && <p className="text-xs text-slate-600">
-                Section order · {printableResume(data).sections.map(s => s.title).join(' → ')}
-              </p>}
-              {!!plan.repairs.length && (
-                <label className="flex items-start gap-2 text-xs">
+              {plan.match.total > 0 && (
+                <div className="rounded-xl border border-slate-200 p-3 space-y-2">
+                  <h3 className="font-semibold text-sm">Job keywords in your original resume</h3>
+                  <div className="flex flex-wrap gap-1.5 text-xs">
+                    {plan.match.mentioned.map(term => <span key={term} className="break-words max-w-full rounded-md bg-emerald-50 text-emerald-900 px-2 py-1">✓ {term}</span>)}
+                    {plan.match.notFound.map(term => <span key={term} className="break-words max-w-full rounded-md bg-amber-50 text-amber-950 px-2 py-1">Check · {term}</span>)}
+                  </div>
+                  <p className="text-xs text-slate-600">Keyword matches alone do not measure job fit.</p>
+                </div>
+              )}
+              <details className="rounded-xl border border-slate-200 p-3 space-y-3">
+                <summary className="cursor-pointer text-xs font-semibold">
+                  File name &amp; layout{trim && plan.filteredSkills.length ? ' · ' + plan.filteredSkills.length + ' skills hidden' : ''}
+                </summary>
+                <label className="block text-xs font-semibold">
+                  File name
+                  <input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder={quickTitle(source.resumeData, plan)}
+                    maxLength={120}
+                    className="mt-1 block w-full rounded-lg border p-2 text-sm font-normal"
+                  />
+                </label>
+                <label className="flex gap-2 items-start text-xs">
+                  <input type="checkbox" checked={rank} onChange={(e) => {setRank(e.target.checked);setConfirmed(false)}} />
+                  Prioritize matching work or projects and remove duplicates. Keep job order and dates.
+                </label>
+                <label className="flex gap-2 items-start text-xs">
                   <input
                     type="checkbox"
-                    checked={repair}
+                    checked={compact}
                     onChange={(e) => {
-                      setRepair(e.target.checked);
-                      setConfirmed(false);
+                      manualLayout.current = true;
+                      setCompact(e.target.checked);
                     }}
                   />
-                  Clean up imported formatting · {plan.repairs.join(', ')}
+                  Compact spacing for shorter PDFs
                 </label>
-              )}
-              {!!plan.filteredSkills.length && (
-                <details className="text-xs">
-                  <summary className="cursor-pointer">
-                    Skills ·{' '}
-                    {trim ? plan.filteredSkills.length + ' lower-priority items hidden' : 'All shown'}
-                  </summary>
-                  <label className="flex gap-2 py-2">
+                {rank && <p className="text-xs text-slate-600">
+                  Section order · {printableResume(data).sections.map(s => s.title).join(' → ')}
+                </p>}
+                {!!plan.repairs.length && (
+                  <label className="flex items-start gap-2 text-xs">
                     <input
                       type="checkbox"
-                      checked={trim}
+                      checked={repair}
                       onChange={(e) => {
-                        setTrim(e.target.checked);
+                        setRepair(e.target.checked);
                         setConfirmed(false);
                       }}
                     />
-                    Shorten long skill lists for this role
+                    Clean up imported formatting · {plan.repairs.join(', ')}
                   </label>
-                  <p className="break-words">{plan.filteredSkills.join(', ')}</p>
-                </details>
-              )}
+                )}
+                {!!plan.filteredSkills.length && (
+                  <details className="text-xs">
+                    <summary className="cursor-pointer">
+                      Skills ·{' '}
+                      {trim ? plan.filteredSkills.length + ' lower-priority items hidden' : 'All shown'}
+                    </summary>
+                    <label className="flex gap-2 py-2">
+                      <input
+                        type="checkbox"
+                        checked={trim}
+                        onChange={(e) => {
+                          setTrim(e.target.checked);
+                          setConfirmed(false);
+                        }}
+                      />
+                      Shorten long skill lists for this role
+                    </label>
+                    <p className="break-words">{plan.filteredSkills.join(', ')}</p>
+                  </details>
+                )}
+              </details>
               {plan.alternatives.map((a, i) => (
                 <details className="text-xs" key={i}>
                   <summary className="cursor-pointer text-slate-700">
@@ -377,16 +396,11 @@ export default function QuickResume({ source, style, jd, close }) {
                   <p>{a.quote}</p>
                 </details>
               ))}
-              {plan.match.mentioned.length > 0 && (
-                <p className="text-xs text-emerald-800 break-words">
-                  Already in your resume · {plan.match.mentioned.join(', ')}
-                </p>
-              )}
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">
-                  Changes · {selected.size}/{choices.length}
+                  {choices.length ? `${selected.size} of ${choices.length} selected` : working ? 'Checking wording…' : 'No edits to review'}
                 </h3>
-                <button
+                {additions.some(c => selected.has(c.id)) && <button
                   type="button"
                   className={outline}
                   onClick={() => {
@@ -402,21 +416,29 @@ export default function QuickResume({ source, style, jd, close }) {
                   }}
                 >
                   Remove JD additions
-                </button>
+                </button>}
               </div>
-              <p className="text-xs text-slate-600">
-                Missing skills and qualifications stay out of the PDF unless you select them. Only add details you can support.
-              </p>
-              {choices.map((c) => (
+              {additions.length > 0 && <>
+                <div role="group" aria-label="Filter suggestions" className="flex gap-1 rounded-lg bg-slate-100 p-1 text-xs font-semibold">
+                  {[['all','All',choices.length],['edits','Edits',choices.length-additions.length],['verify','Verify',additions.length]].map(([id,label,count]) =>
+                    <button key={id} type="button" aria-pressed={filter === id}
+                      onClick={() => setFilter(id)}
+                      className={'flex-1 py-2 rounded-md ' + (filter === id ? 'bg-white text-cyan-900 shadow-sm' : 'text-slate-600')}>
+                      {label} ({count})
+                    </button>)}
+                </div>
+                <p className="text-xs text-slate-600">Items marked Verify come from the job post. Only select claims you can support.</p>
+              </>}
+              {visibleChoices.map((c) => (
                 <article
                   key={c.id}
                   className={
                     'rounded-xl border p-3 space-y-2 ' +
                     (excluded.has(c.id)
-                      ? 'bg-slate-50'
+                      ? 'border-slate-200 bg-slate-50'
                       : c.quote
                         ? 'border-amber-300 bg-amber-50'
-                        : 'border-cyan-200 bg-cyan-50')
+                        : 'border-cyan-300 bg-white shadow-sm')
                   }
                 >
                   <label className="flex gap-2 items-center font-semibold text-xs break-words">
@@ -431,12 +453,15 @@ export default function QuickResume({ source, style, jd, close }) {
                     {c.quote ? ' · Verify' : ''}
                   </label>
                   {c.original && (
-                    <p className="text-xs text-slate-600 break-words">Before · {c.original}</p>
+                    <details className="text-xs text-slate-600 break-words">
+                      <summary className="cursor-pointer font-medium text-cyan-800 py-1">Compare original</summary>
+                      <p className="mt-1 border-l-2 pl-2 leading-relaxed">{c.original}</p>
+                    </details>
                   )}
                   <textarea
                     aria-label={labels[c.kind] + ' wording'}
                     rows={c.kind === 'skill' ? 1 : 3}
-                    className="w-full border rounded-lg bg-white p-2 text-sm"
+                    className="quick-wording w-full border rounded-lg bg-white p-2 text-sm focus:ring-2 focus:ring-cyan-600 disabled:text-slate-500"
                     disabled={excluded.has(c.id)}
                     value={c.text}
                     maxLength={c.kind === 'skill' ? 80 : 650}
@@ -531,6 +556,7 @@ export default function QuickResume({ source, style, jd, close }) {
             <button type="button" className={outline} disabled={busy}
               onClick={() => {
                 setPlan(initial);
+                setFilter('all');
                 setExcluded(unverified(initial));
                 setEdits({});
                 setExtra([]);

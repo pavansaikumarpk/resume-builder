@@ -140,3 +140,22 @@ test('Quick Resume rejects swapped outcomes, reversed trends and cross-metric su
   result.summary='Increased revenue by 22% and reduced latency by 35%.';
   assert.equal((await run('correct-outcomes',input)).result.summary,result.summary);
 });
+
+test('A metric must describe its own activity even when both bullets belong to one project', async t => {
+  const input = {...body, points:[
+    {id:'p1',origin:'Project — Support',text:'Compared ChatGPT and Claude on 40 support requests and tracked factual accuracy.'},
+    {id:'p2',origin:'Project — Support',text:'Built a reusable prompt framework for refund and order status questions.'},
+    {id:'p3',text:'Reduced hallucinations from 12 to 5 cases by requiring citations.'}
+  ]};
+  const result={role:'',company:'',summary:'',edits:[],additions:[]};
+  t.mock.method(axios,'post',async()=>({data:{choices:[{message:{content:JSON.stringify(result)}}]}}));
+  for (const [i,summary] of [
+    'Built a reusable prompt framework that handled refund and order-status queries for 40 support tickets.',
+    'Built a reusable prompt framework for 40 support requests.',
+    'Reduced hallucinations from 5 to 12 cases.',
+    'Reduced hallucinations from 12 to 5 cases by requiring citations. Compared ChatGPT and Claude on 40 support requests.'
+  ].entries()) {
+    result.summary=summary;
+    assert.equal((await run('separate-activity-'+i,input)).result.summary,i===3 ? summary : '');
+  }
+});

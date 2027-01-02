@@ -208,6 +208,8 @@ export const EditorPanel = () => {
                         }}
                       />
                     </div>
+                    <ModernInput label="Professional headline" value={resumeData.personalInfo?.headline || ''} onChange={(e) => handleUpdate('personalInfo', { ...resumeData.personalInfo, headline: e.target.value })} />
+                    <ModernInput label="Website" value={resumeData.personalInfo?.website || ''} onChange={(e) => handleUpdate('personalInfo', { ...resumeData.personalInfo, website: e.target.value })} />
                     <ModernInput label="Email" type="email" icon={Mail} value={resumeData.personalInfo?.email || ''} onChange={(e) => handleUpdate('personalInfo', { ...resumeData.personalInfo, email: e.target.value })} />
                     <ModernInput label="Phone" icon={Phone} value={resumeData.personalInfo?.phone || ''} onChange={(e) => handleUpdate('personalInfo', { ...resumeData.personalInfo, phone: e.target.value })} />
                     <ModernInput label="Location" icon={MapPin} value={resumeData.personalInfo?.location || ''} onChange={(e) => handleUpdate('personalInfo', { ...resumeData.personalInfo, location: e.target.value })} />

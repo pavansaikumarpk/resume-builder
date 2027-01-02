@@ -25,7 +25,7 @@ function distinct(rows, read) {
 }
 
 // Operates only on a working copy. Keep dates, job order and custom content intact.
-export function organizeDraft(data) {
+export function organizeDraft(data, projectsFirst = false) {
   const seen = new Set();
   const sections = list(data.sections).filter(s=>{
     if (!s?.key || seen.has(s.key)) return false;
@@ -55,7 +55,8 @@ export function organizeDraft(data) {
   }
   const work=list(data.experience).some(e=>entryLines(e).length);
   const projects=list(data.projects).some(e=>entryLines(e).length);
-  const middle = work ? ['experience','projects','skills','education'] :
+  const middle = work && projects && projectsFirst ? ['projects','experience','skills','education'] :
+    work ? ['experience','projects','skills','education'] :
     projects ? ['projects','education','skills','experience'] : ['education','experience','projects','skills'];
   const order=['personalDetails','summary',...middle,'certifications'];
   const priority=s=>order.includes(s.key)?order.indexOf(s.key):order.length;
@@ -79,6 +80,7 @@ const tokens=s=>new Set((clean(s).toLowerCase().match(/[\p{L}][\p{L}\d+#.-]{2,}/
 const figures=s=>s.match(/\d+(?:[.,]\d+)*(?:%|\+|x\b|ms\b)?/gi)||[];
 // A matching tool alone does not establish responsibility for a task.
 const claimFamilies = [
+  /\bdocument(?:ation|ed|ing)\b/i,
   /\b(?:unit tests?|unit testing)\b/i,
   /\bregression test(?:s|ing)?\b/i,
   /\b(?:code reviews?|review(?:ed|ing) code)\b/i,

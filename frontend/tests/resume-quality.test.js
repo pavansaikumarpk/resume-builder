@@ -50,7 +50,7 @@ test('Local ranking responds to different jobs and keeps customer-facing work di
 test('Imported project bullets are labelled as projects while preserving their original edit mapping',()=>{
   const imported={experience:[{position:'Generative AI Projects Search – Assistant Python, Redis',description:['Built Python search tools']}]};
   const plan=quickPlan(imported,'Develop a Python search service for documents.',{edits:[{id:'p0',text:'Developed Python search tools'}]});
-  assert.equal(plan.request.points[0].origin,'Project');
+  assert.equal(plan.request.points[0].origin,'Project — Search – Assistant');
   const draft=assembleQuick(imported,plan,new Set(plan.changes.map(c=>c.id)));
   assert.equal(draft.projects[0].description[0],'Developed Python search tools');
 });
@@ -85,4 +85,52 @@ test('PDF checks use only printable content and do not restore hidden or raw imp
   assert.deepEqual(exportIssues(data),[]);
   data.sections=[{key:'certifications',hidden:true},{key:'importedText',isCustom:true,type:'text'}];
   assert.deepEqual(exportIssues(data),['resume content']);
+});
+
+test('Section priority follows the target job without reordering employment', () => {
+  const data = {
+    experience: [
+      {company:'A', description:['Resolved customer support tickets.']},
+      {company:'B', description:['Managed a retail store.']}
+    ],
+    projects:[{name:'Reports',description:['Built SQL dashboards for data analysis.']}],
+    sections:[{key:'experience'},{key:'projects'}]
+  };
+  const draft = job => assembleQuick(data,quickPlan(data,job),new Set());
+  const analytics = draft('Build SQL dashboards for data analysis.');
+  assert.equal(analytics.sections[1].key,'projects');
+  assert.deepEqual(analytics.experience.map(e => e.company),['A','B']);
+  assert.equal(draft('Resolve customer support tickets.').sections[1].key,'experience');
+  assert.equal(draft('Hiring a librarian.').sections[1].key,'experience');
+});
+
+test('Repair imported header, school dates and review labels without inventing a job', () => {
+  const data = {
+    personalInfo:{name:'Test Candidate'},
+    sections:[{key:'experience'}, {key:'other',title:'Additional Information',type:'text',isCustom:true}],
+    other:'Generative AI Engineer\nexample.com\nLanguages: Telugu, German',
+    education:[{institution:'Example College 2022 – 2026',degree:'B.Tech'}],
+    experience:[{position:'AI Projects Search – Review Tool Python, Redis',description:['Built Python search tools']}]
+  };
+  const before = structuredClone(data);
+  const plan = quickPlan(data,'Develop Python search tools.',{edits:[{id:'p0',text:'Developed Python search tools'}]});
+  assert.equal(plan.changes[0].location,'Project — Search – Review Tool');
+  const draft = assembleQuick(data,plan,new Set());
+  assert.equal(draft.personalInfo.headline,'Generative AI Engineer');
+  assert.equal(draft.personalInfo.website,'example.com');
+  assert.equal(draft.other,'Languages: Telugu, German');
+  assert.deepEqual(draft.education[0],{institution:'Example College',degree:'B.Tech',startDate:'2022',endDate:'2026'});
+  assert.equal(draft.experience.length,0);
+  assert.deepEqual(assembleQuick(data,plan,new Set(),false,false),before);
+  assert.deepEqual(data,before);
+});
+
+test('Review and PDF use the same readable wording and keep unsupported claims out', () => {
+  const data = {projects:[{name:'Search',description:['Built Python tools for human-in-the-loop review.']}]};
+  const plan = quickPlan(data,'Python tools for review.',{
+    edits:[{id:'p0',text:'Developed Python tools for human‑in‑the‑loop review.'}],
+    summary:'Built Python tools for review and maintained high-quality technical documentation.'
+  });
+  assert.deepEqual(plan.changes.map(c=>c.text),['Developed Python tools for human-in-the-loop review.']);
+  assert.equal(assembleQuick(data,plan,new Set(['change-0'])).projects[0].description[0],plan.changes[0].text);
 });

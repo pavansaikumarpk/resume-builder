@@ -14,6 +14,7 @@ test('Each template exports complete, extractable sections even with incomplete 
   const {ResumePDF} = await vite.ssrLoadModule('/src/components/pdf/ResumePDF.jsx');
   const data = {
     personalInfo:{name:'Test Candidate',headline:'Software Engineer',website:'example.com',phone:'1234567890',email:'test@example.invalid'},
+    education:[{institution:'Example University',degree:'B.Tech',description:['Department honors']}],
     skills:[{category:'Programming',items:['Python','SQL']}],
     summary:'Built end-to-end AI-powered tools with human-in-the-loop review.',
     projects:[{name:'Document search',description:['Reduced query latency by 35% using Redis.']}],
@@ -35,8 +36,12 @@ test('Each template exports complete, extractable sections even with incomplete 
         const doc=await task.promise;
         assert.equal(doc.numPages,1);
         const page=await doc.getPage(1);
-        const text=(await page.getTextContent()).items.map(item=>item.str).join(' ').replace(/\s+/g,' ');
-        for (const term of ['Software Engineer','example.com','Python','end-to-end','human-in-the-loop','1234567890','Cloud Fundamentals','Design award','2024','Research fellowship','35%']) {
+        const {items}=await page.getTextContent();
+        const name=items.find(item=>item.str.toLowerCase()==='test candidate');
+        const headline=items.find(item=>item.str==='Software Engineer');
+        assert.ok(name.transform[5]-headline.transform[5] >= headline.height,'contact header must clear the name');
+        const text=items.map(item=>item.str).join(' ').replace(/\s+/g,' ');
+        for (const term of ['Department honors','Software Engineer','example.com','Python','end-to-end','human-in-the-loop','1234567890','Cloud Fundamentals','Design award','2024','Research fellowship','35%']) {
           assert.equal(text.split(term).length,2,term+' must appear exactly once');
         }
         assert.doesNotMatch(text,/empty section/i);

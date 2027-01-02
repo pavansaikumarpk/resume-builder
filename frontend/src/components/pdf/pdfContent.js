@@ -50,7 +50,7 @@ export function printableResume(source) {
         if (!builtin) return filled(pointText(row)) || filled(row.title) || filled(row.date) ||
           filled(row.link) || entryLines(row,'bulletPoints').length;
         return fields[key].some(field=>filled(row[field])) ||
-          (['experience','projects'].includes(key) && entryLines(row).length);
+          (['experience','projects','education'].includes(key) && entryLines(row).length);
       });
       if (!items.length) return;
       data[key] = items;

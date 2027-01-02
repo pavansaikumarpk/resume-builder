@@ -2,14 +2,15 @@ import { QuickMatchResult } from '../components/QuickMatchResult';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { X, Download, Copy, Zap, Loader2 } from 'lucide-react';
+import { X, Copy, Zap, Loader2 } from 'lucide-react';
 import './phone.css';
-import { PhoneExport } from './PhoneExport';
+import { PdfActions } from './PdfActions';
+import { pdfFilename } from '../utils/pdfFilename';
 import { useCompactViewport } from '../utils/useCompactViewport';
 import api from '../utils/api';
 
 import { assembleQuick, quickPlan, quickTitle } from '../utils/quickResume';
-import { PdfPreview, useDocumentBlob } from './PdfPreview';
+import { PdfPreview, usePdfFile } from './PdfPreview';
 
 import { printableResume } from '../components/pdf/pdfContent.js';
 import {exportIssues} from '../utils/resumeQuality.js';
@@ -48,7 +49,7 @@ export default function QuickResume({ source, style, jd, close }) {
   const skip = useRef(false),
     manualLayout = useRef(false),
     pending = useRef(null);
-  const getBlob = useDocumentBlob();
+
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!mobile || !viewport) return;
@@ -131,7 +132,8 @@ export default function QuickResume({ source, style, jd, close }) {
     [compact, style],
   );
   const name = title.trim() || quickTitle(source.resumeData, plan);
-  const filename = (name.replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 120) || 'Resume') + '.pdf';
+  const filename = pdfFilename(name, data);
+  const file = usePdfFile(data, source.templateName, layout, 150);
   const canExport = !working && !busy && !custom.trim() && (!selected.size || confirmed);
   const issues = useMemo(()=>exportIssues(data),[data]);
   const pdfAllowed = !issues.length && canExport;
@@ -142,45 +144,29 @@ export default function QuickResume({ source, style, jd, close }) {
     setExcluded(next);
     setConfirmed(false);
   };
-  const finish = async (save) => {
-    if (!canExport || (!save && !pdfAllowed)) return;
+  const saveCopy = async () => {
+    if (!canExport) return;
     setBusy(true);
     setError('');
     try {
-      if (save) {
-        const response = await api.post('/resume', {
-          title: name,
-          resumeData: data,
-          templateName: source.templateName,
-          documentStyle: layout,
-        });
-        const id = response.data?._id || response.data?.id;
-        if (!id) throw Error('Missing copy');
-        close();
-        navigate('/workspace/' + id, {
-          state: {
-            tailoredFrom: source._id,
-            tailoredChanges: selected.size,
-            tailoredReviewed: choices.length,
-          },
-        });
-      } else {
-        const blob = await getBlob({ data, style: layout, template: source.templateName });
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        link.href = url;
-        link.download = filename;
-        dialog.current.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 60000);
-      }
+      const response = await api.post('/resume', {
+        title: name,
+        resumeData: data,
+        templateName: source.templateName,
+        documentStyle: layout,
+      });
+      const id = response.data?._id || response.data?.id;
+      if (!id) throw Error('Missing copy');
+      close();
+      navigate('/workspace/' + id, {
+        state: {
+          tailoredFrom: source._id,
+          tailoredChanges: selected.size,
+          tailoredReviewed: choices.length,
+        },
+      });
     } catch {
-      setError(
-        save
-          ? 'Could not confirm the new copy. Check your dashboard before retrying.'
-          : 'PDF export failed. Please try again.',
-      );
+      setError('Could not confirm the new copy. Check your dashboard before retrying.');
     } finally {
       setBusy(false);
     }
@@ -195,7 +181,7 @@ export default function QuickResume({ source, style, jd, close }) {
       }}
       className="quick-phone m-auto w-[min(100vw,72rem)] h-[96dvh] max-h-[100dvh] max-w-full p-0 bg-white text-slate-900 rounded-xl backdrop:bg-slate-950/60"
     >
-      <div className="flex flex-col h-full">
+      <div className="flex flex-col h-full min-h-0 overflow-hidden">
         <header className="flex items-center justify-between gap-3 px-4 py-3 border-b">
           <div>
             <h2 id="quick-title" className="flex items-center gap-2 font-bold">
@@ -242,27 +228,24 @@ export default function QuickResume({ source, style, jd, close }) {
             )}
           </nav>
         )}
-        <div className="quick-body flex-1 min-h-0 overflow-hidden lg:grid lg:grid-cols-[minmax(320px,39%)_1fr]">
+        <div className="quick-body flex-1 min-h-0 overflow-hidden lg:grid lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(350px,40%)_minmax(0,1fr)]">
           <section
             className={
-              'bg-slate-200 lg:col-start-2 lg:row-start-1 overflow-auto relative ' +
+              'pdf-scroll min-w-0 min-h-0 lg:col-start-2 lg:row-start-1 relative ' +
               (view === 'pdf' ? '' : 'inactive')
             }
           >
-            <div className="text-center text-xs bg-slate-800 text-white py-2 px-3">
+            <div className="flex items-center justify-center gap-3 text-xs text-slate-700 bg-white border-b py-2 px-3">
               {issues.length ? 'Before downloading, add '+issues.join(' and ')+'. Save a copy to edit it.' : working
                 ? 'Tailoring your wording…'
                 : selected.size && !confirmed
                   ? 'Review selected edits before downloading.'
                   : 'PDF preview'}
+              {!mobile && <button type="button" className="text-cyan-800 font-semibold underline" onClick={()=>setZoom(!zoom)}>{zoom?'Fit page':'Zoom in'}</button>}
             </div>
             <PdfPreview
-              data={data}
-              style={layout}
-              template={source.templateName}
-              getBlob={getBlob}
-              zoom={mobile && zoom}
-              delay={150}
+              file={file}
+              zoom={zoom}
               onPages={(pages) => {
                 if (!manualLayout.current && !busy && !confirmed && pages > 1 && !compact)
                   setCompact(true);
@@ -272,7 +255,7 @@ export default function QuickResume({ source, style, jd, close }) {
           <section
             ref={review}
             className={
-              'lg:row-start-1 lg:col-start-1 overflow-y-auto p-4 space-y-4 text-sm ' +
+              'min-h-0 min-w-0 lg:row-start-1 lg:col-start-1 overflow-y-auto p-4 space-y-4 text-sm ' +
               (view === 'review' ? '' : 'inactive')
             }
           >
@@ -516,7 +499,7 @@ export default function QuickResume({ source, style, jd, close }) {
             </fieldset>
           </section>
         </div>
-        <footer className="border-t bg-white p-3 flex flex-wrap items-center gap-3 justify-end">
+        <footer className="shrink-0 border-t bg-white p-3 flex flex-wrap items-center gap-3 justify-end">
           {mobile && working && view === 'pdf' && (
             <button
               type="button"
@@ -567,32 +550,14 @@ export default function QuickResume({ source, style, jd, close }) {
             type="button"
             className={outline + ' flex items-center gap-2'}
             disabled={!canExport}
-            onClick={() => finish(true)}
+            onClick={saveCopy}
           >
             <Copy size={15} />
             Save a copy
           </button>
-          {mobile ? (
-            <PhoneExport
-              data={data}
-              layout={layout}
-              getBlob={getBlob}
-              template={source.templateName}
-              filename={filename}
-              approved={pdfAllowed}
-              busy={busy}
-            />
-          ) : (
-            <button
-              type="button"
-              className="bg-cyan-700 rounded-lg px-4 py-2 text-sm text-white font-semibold flex gap-2 items-center disabled:opacity-50"
-              disabled={!pdfAllowed}
-              onClick={() => finish(false)}
-            >
-              <Download size={16} />
-              Download PDF
-            </button>
-          )}
+          <div className="pdf-actions">
+            <PdfActions file={file} mobile={mobile} filename={filename} approved={pdfAllowed} busy={busy}/>
+          </div>
         </footer>
       </div>
     </dialog>,

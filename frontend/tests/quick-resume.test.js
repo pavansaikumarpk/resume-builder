@@ -152,3 +152,29 @@ test('Shortening long skill lists keeps language matches and is reversible', () 
   assert.ok(draft.skills[0].items.includes('Python'));
   assert.deepEqual(assembleQuick(data,plan,new Set(),false,true,false),data);
 });
+
+test('Prompt internship prioritizes project evidence and treats model names as alternatives', () => {
+  const data = {
+    experience:[{position:'Intern',description:['Prepared inventory reports using SQL.']}],
+    projects:[{name:'Lead review',description:['Designed few-shot prompts for Gemini.','Reduced hallucinations by requiring citations.']}],
+    skills:[{items:['Python','REST APIs','LLMs','GenAI','Prompt design']}]
+  };
+  const jd = 'Prompt Engineering Intern. Explore prompt frameworks. Test LLM outputs, troubleshoot hallucinations. Strong interest in Generative AI. Experience with ChatGPT, Claude, Gemini, or similar AI tools. Python and APIs are a plus.';
+  const initial = quickPlan(data,jd);
+  for (const term of ['Gemini','Prompt engineering','Generative AI','LLMs','Python','APIs'])
+    assert.ok(initial.match.mentioned.includes(term),term);
+  assert.deepEqual(initial.match.notFound.sort(),['LLM evaluation','Prompt frameworks']);
+  assert.ok(initial.alternatives[0].matched.includes('Gemini'));
+  const refined = initial.refine({additions:[{kind:'skill',text:'Claude',quote:'ChatGPT, Claude, Gemini, or similar AI tools'}]});
+  assert.equal(refined.request,initial.request);
+  assert.equal(refined.changes.some(c=>c.text==='Claude'),false);
+  assert.equal(assembleQuick(data,refined,new Set()).sections.find(s=>['experience','projects'].includes(s.key)).key,'projects');
+});
+
+test('Refinement can add a gap without changing the instant draft',()=>{
+  const original=quickPlan({},'Develop services with Elixir and Python.');
+  const revised=original.refine({additions:[{kind:'skill',text:'Elixir',quote:'Elixir'}]});
+  assert.deepEqual(original.match.notFound,['Python']);
+  assert.equal(revised.match.total,2);
+  assert.equal(original.refine({}).match.total,1);
+});

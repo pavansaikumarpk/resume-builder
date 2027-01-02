@@ -83,3 +83,19 @@
 .quick-phone.keyboard footer {
   display: none;
 }
+
+.quick-phone .quick-wording {
+  field-sizing: content;
+  min-height: 44px;
+  max-height: 16rem;
+  resize: vertical;
+}
+.quick-phone .quick-body summary {
+  overflow-wrap: anywhere;
+}
+.quick-phone .quick-body section:first-child [role='status'] {
+  color: #334155;
+}
+.quick-phone .quick-body section:first-child [role='alert'] {
+  color: #991b1b;
+}

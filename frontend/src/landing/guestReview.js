@@ -1,4 +1,4 @@
-import { quickMatch } from '../utils/quickMatch.js';
+import { analyzeJob } from '../utils/quickResume.js';
 const tokens = (s) =>
   new Set(
     s
@@ -19,15 +19,15 @@ const lines = (text) =>
     .slice(0, 250);
 
 export function review(resume, jd) {
-  const match = quickMatch(resume, jd);
+  const { match, weight } = analyzeJob(resume, jd);
   const source = lines(resume)
     .filter((s) => !/@|https?:|\d{8,}/i.test(s))
     .map((text) => ({ text, terms: tokens(text) }));
   const target = tokens(jd);
   const ranked = source
-    .map(({ text, terms }) => ({ text, hits: [...terms].filter((w) => target.has(w)) }))
-    .filter((x) => x.hits.length)
-    .sort((a, b) => b.hits.length - a.hits.length);
+    .map(({ text, terms }) => ({ text, score: weight(text) + [...terms].filter((w) => target.has(w)).length }))
+    .filter((x) => x.score)
+    .sort((a, b) => b.score - a.score);
   const evidence = ranked.slice(0, 3).map((x) => x.text);
   const priority = lines(jd).filter(
     (line) =>

@@ -52,3 +52,11 @@ test('Sitemap links resolve to distinct static documents with matching canonical
   }
   assert.equal(titles.size, names.length);
 });
+
+test('Guest check highlights prompt experiments over a generic Python report',()=>{
+ const result=review('Prepared weekly reports using Python for the engineering team.\nTested few-shot prompts in Gemini and checked citations.',
+ 'Prompt Engineering Intern. Design prompts and troubleshoot hallucinations. Experience with ChatGPT, Claude, Gemini, or similar AI tools. Python for the engineering team.');
+ assert.match(result.evidence[0],/few-shot/);
+ assert.deepEqual(result.notFound,['Prompt engineering']);
+ assert.ok(result.mentioned.includes('Gemini'));
+});

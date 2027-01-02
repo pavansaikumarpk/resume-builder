@@ -1,7 +1,7 @@
 import {organizeDraft,localProfile,supportedRewrite} from './resumeQuality.js';
 import { focusPosting } from './roleFocus.js';
 import { repairWords, cleanDraft } from './draftCleanup.js';
-import { quickMatch, resumeEvidence, skillSourceLine } from './quickMatch.js';
+import { resumeEvidence, skillSourceLine } from './quickMatch.js';
 import { alreadyListed, existingSkillNames, gapSkillKey } from './skillGapIdentity.js';
 import { pointText, skillText, entryLines } from '../components/pdf/pdfContent.js';
 
@@ -71,15 +71,22 @@ export function quickPlan(data, jobDescription, ai = {}) {
   const jdLines = lines(jobDescription),
     evidence = resumeEvidence(data);
   const focus = analyzeJob(evidence, jobDescription);
-  const { match, choices, direct: requirements } = focus;
+  const { match: baseline, choices, direct: requirements } = focus;
   const positive = requirements.join(' ');
-  const target = words(positive+' '+match.mentioned.join(' ')),
+  const target = words(positive+' '+baseline.mentioned.join(' ')),
     tasks = words(focus.core);
-  const score = (value) => {
+  const calculate = (value) => {
     const relevance=focus.weight(value);
     return relevance +
     [...words(value)].reduce((sum, w) => sum + (tasks.has(w) ? 3 : target.has(w) ? 1 : 0), 0) +
     (/\d+(?:\.\d+)?%/.test(value) && relevance > 0 ? 3 : 0);
+  };
+  // Cache only for this draft. Rescoring every bullet on each checkbox click
+  // is avoidable, and a shared cache would retain resume text across users.
+  const scores = new Map();
+  const score = value => {
+    if (!scores.has(value)) scores.set(value, calculate(value));
+    return scores.get(value);
   };
   const sort = (rows, read) =>
     rows
@@ -100,7 +107,7 @@ export function quickPlan(data, jobDescription, ai = {}) {
   const names = existingSkillNames(data.skills);
   const reduced = sort(names, (x) => x)
     .sort(
-      (a, b) => Number(alreadyListed(b, match.mentioned)) - Number(alreadyListed(a, match.mentioned)),
+      (a, b) => Number(alreadyListed(b, baseline.mentioned)) - Number(alreadyListed(a, baseline.mentioned)),
     )
     .slice(0, 26);
   const copy = structuredClone({ ...data, sections: list(data.sections) });
@@ -160,96 +167,103 @@ export function quickPlan(data, jobDescription, ai = {}) {
             !skillSourceLine(n, requirements),
         )
       : [];
-  const changes = [];
-  const add = (change) => changes.push({ ...change, id: 'change-' + changes.length });
+  const profile = localProfile(copy, focus.useful.join(' '));
+  // The response changes suggestions only. Reuse the import, ordering and JD analysis.
+  function refine(ai) {
+    const match = {...baseline, notFound:[...baseline.notFound]};
+    const changes = [];
+    const add = (change) => changes.push({ ...change, id: 'change-' + changes.length });
 
-  const present = new Set(words(evidence));
-  const additions = (ai.additions || []).filter(
-    (item) =>
-      requested(item.quote) &&
-      !focus.optional(item.text) &&
-      !choices.some(
-        (g) =>
-          g.quote.toLowerCase().includes(item.quote.toLowerCase()) &&
-          !positive.toLowerCase().includes(item.quote.toLowerCase()),
-      ) &&
-      !/\b(?:native|bilingual|fluen(?:cy|t)|bachelor|master.s degree|years? of experience)\b/i.test(
-        item.text,
-      ) &&
-      (item.kind !== 'skill' ||
-        skillSourceLine(item.text, requirements) ||
-        positive.toLowerCase().includes(item.text.toLowerCase())),
-  );
-  for (const item of additions) {
-    if (item.kind !== 'skill') continue;
-    const existing = alreadyListed(item.text, names) || alreadyListed(item.text, match.mentioned);
-    if (
-      !existing &&
-      !alreadyListed(item.text, match.notFound) &&
-      !present.has(item.text.toLowerCase())
-    ) {
-      match.notFound.push(item.text);
-    }
-  }
-  for (const skill of match.notFound) {
-    const quote =
-      additions.find((a) => gapSkillKey(a.text) === gapSkillKey(skill))?.quote ||
-      skillSourceLine(skill, requirements) ||
-      'Detected in the job description';
-    if (!alreadyListed(skill, names)) add({ kind: 'skill', text: skill, quote });
-  }
-  for (const row of additions) {
-    if (
-      row.kind === 'qualification' &&
-      !evidence.toLowerCase().split('\n').includes(row.text.toLowerCase()) &&
-      !changes.some((c) => c.text.toLowerCase() === row.text.toLowerCase())
-    )
-      add({ kind: 'qualification', text: row.text, quote: row.quote });
-  }
-  // Surface rewrites ahead of unverified additions.
-  const suggestions = changes.splice(0);
-  const supported = (text, source, summary=false) =>
-    supportedRewrite(text,source,summary) &&
-    !quickMatch(source, text).notFound.some((term) => focus.optional(term)) &&
-    !['C', 'Go'].some(
-      (term) =>
-        focus.optional(term) &&
-        skillSourceLine(term.toLowerCase(), [text]) &&
-        !skillSourceLine(term.toLowerCase(), [source]),
+    const present = new Set(words(evidence));
+    const additions = (ai.additions || []).filter(
+      (item) =>
+        requested(item.quote) &&
+        !focus.optional(item.text) &&
+        !choices.some(
+          (g) =>
+            g.quote.toLowerCase().includes(item.quote.toLowerCase()) &&
+            !positive.toLowerCase().includes(item.quote.toLowerCase()),
+        ) &&
+        !/\b(?:native|bilingual|fluen(?:cy|t)|bachelor|master.s degree|years? of experience)\b/i.test(
+          item.text,
+        ) &&
+        (item.kind !== 'skill' ||
+          skillSourceLine(item.text, requirements) ||
+          positive.toLowerCase().includes(item.text.toLowerCase())),
     );
-  const summary = repairWords(ai.summary);
-  const usableSummary = summary && supported(summary, evidence,true) && summary !== data.summary;
-  if (usableSummary)
-    add({ kind: 'summary', text: summary, original: data.summary || '' });
-  for (const suggestion of ai.edits || []) {
-    const edit = { ...suggestion, text: repairWords(suggestion.text) };
-    const point = points.find((p) => p.id === edit.id);
-    if (point && edit.text !== point.text && supported(edit.text, point.text) &&
-      !changes.some(c=>c.point?.id===point.id || c.text===edit.text))
-      add({
-        kind: 'bullet',
-        point,
-        original: point.text,
-        text: edit.text,
-        location: originFor(point),
-      });
+    for (const item of additions) {
+      if (item.kind !== 'skill') continue;
+      const existing = alreadyListed(item.text, names) || alreadyListed(item.text, match.mentioned);
+      if (
+        !existing &&
+        !alreadyListed(item.text, match.notFound) &&
+        !present.has(item.text.toLowerCase())
+      ) {
+        match.notFound.push(item.text);
+      }
+    }
+    match.total = match.mentioned.length + match.notFound.length;
+    for (const skill of match.notFound) {
+      const quote =
+        additions.find((a) => gapSkillKey(a.text) === gapSkillKey(skill))?.quote ||
+        skillSourceLine(skill, requirements) ||
+        'Detected in the job description';
+      if (!alreadyListed(skill, names)) add({ kind: 'skill', text: skill, quote });
+    }
+    for (const row of additions) {
+      if (
+        row.kind === 'qualification' &&
+        !evidence.toLowerCase().split('\n').includes(row.text.toLowerCase()) &&
+        !changes.some((c) => c.text.toLowerCase() === row.text.toLowerCase())
+      )
+        add({ kind: 'qualification', text: row.text, quote: row.quote });
+    }
+    // Surface rewrites ahead of unverified additions.
+    const suggestions = changes.splice(0);
+    const supported = (text, source, summary=false) =>
+      supportedRewrite(text,source,summary) &&
+      !['C', 'Go'].some(
+        (term) =>
+          focus.optional(term) &&
+          skillSourceLine(term.toLowerCase(), [text]) &&
+          !skillSourceLine(term.toLowerCase(), [source]),
+      );
+    const summary = repairWords(ai.summary);
+    const usableSummary = summary && supported(summary, evidence,true) && summary !== data.summary;
+    if (usableSummary)
+      add({ kind: 'summary', text: summary, original: data.summary || '' });
+    for (const suggestion of ai.edits || []) {
+      const edit = { ...suggestion, text: repairWords(suggestion.text) };
+      const point = points.find((p) => p.id === edit.id);
+      if (point && edit.text !== point.text && supported(edit.text, point.text) &&
+        !changes.some(c=>c.point?.id===point.id || c.text===edit.text))
+        add({
+          kind: 'bullet',
+          point,
+          original: point.text,
+          text: edit.text,
+          location: originFor(point),
+        });
+    }
+    return {
+      refine,
+      localOnly: !request.points.length && !data.summary?.trim?.(),
+      profile,
+      repairs,
+      filteredSkills,
+      alternatives: choices,
+      shortened: focused.length > 11000,
+      request,
+      changes: [...changes, ...suggestions].map((c, i) => ({ ...c, id: 'change-' + i })),
+      match,
+      jdLines,
+      score,
+      sort,
+      role: ai.role,
+      company: ai.company,
+    };
   }
-  return {
-    localOnly: !request.points.length && !data.summary?.trim?.(),
-    profile: localProfile(copy, focus.useful.join(' ')),
-    repairs,
-    filteredSkills,
-    alternatives: choices,
-    shortened: focused.length > 11000,
-    request,
-    changes: [...changes, ...suggestions].map((c, i) => ({ ...c, id: 'change-' + i })),
-    match,
-    jdLines,
-    score,
-    sort,
-    role: ai.role,
-    company: ai.company,
-  };
+  return refine(ai);
 }
 
 export function assembleQuick(original, plan, selected, rank = true, repair = true, trim = true) {

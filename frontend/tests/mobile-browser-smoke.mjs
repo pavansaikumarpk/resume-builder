@@ -332,6 +332,11 @@ async function quickJourney(engine,width,firstTime=false){
   const download=dialog.getByRole('button',{name:'Download PDF'});
   assert.ok(await download.isDisabled());
   assert.equal(await dialog.getByLabel('Keep SQL').isChecked(),false);
+  await dialog.getByRole('button',{name:/^Verify /}).tap();
+  assert.equal(await dialog.getByLabel('Keep Java').isChecked(),false);
+  await dialog.getByRole('button',{name:/^All /}).tap();
+  await dialog.getByText(/File name & layout/).tap();
+  assert.ok(await dialog.getByLabel(/Compact spacing/).isVisible());
   await dialog.getByLabel('Keep Java').check();
   await dialog.getByLabel('Keep Client onboarding').check();
   const confirm=dialog.getByLabel(/I confirm/);

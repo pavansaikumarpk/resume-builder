@@ -84,7 +84,7 @@ export default function WorkspacePage() {
     <div className="h-[100dvh] w-full bg-white flex flex-col overflow-hidden font-sans text-zinc-900 selection:bg-zinc-900/5 selection:text-zinc-950">
       
       {/* HEADER */}
-      <header className="h-14 bg-white border-b border-zinc-100 flex items-center justify-between px-2 sm:px-4 gap-2 z-20 shrink-0 shadow-inner relative">
+      <header className="h-14 bg-white border-b border-slate-200 flex items-center justify-between px-2 sm:px-5 gap-2 z-20 shrink-0 relative">
         <div className="min-w-0 flex items-center gap-2 sm:gap-3">
           <button onClick={() => {if(saveError&&!window.confirm('Some changes may not be saved. Leave anyway?'))return;flushPendingSave();navigate('/dashboard');}} aria-label="Back to dashboard" className="shrink-0 p-2.5 bg-[#fbfdff] border border-zinc-100 hover:bg-white rounded-md text-zinc-600 hover:text-zinc-900 transition-colors">
             <ArrowLeft size={16} />
@@ -101,7 +101,7 @@ export default function WorkspacePage() {
           {saveError && <button type="button" onClick={retrySave} className="shrink-0 ml-1 min-h-9 px-2 rounded border border-red-200 text-[11px] font-semibold text-red-700" title={saveError}>Retry save</button>}
         </div>
 
-        {!compact&&<button onClick={toggleAiMode} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-200 text-xs font-semibold ${isAiMode ? "bg-[#e0f2fe] border-sky-300 text-sky-700 shadow-inner" : "bg-white border-zinc-200 text-zinc-500 hover:text-zinc-900 hover:bg-[#fafafa]"}`}>
+        {!compact&&<button aria-pressed={isAiMode} onClick={toggleAiMode} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg border transition-all duration-200 text-xs font-semibold ${isAiMode ? "bg-[#e0f2fe] border-sky-300 text-sky-700 shadow-inner" : "bg-white border-zinc-200 text-slate-700 hover:text-zinc-900 hover:bg-[#fafafa]"}`}>
           <Sparkles size={14} className={isAiMode ? "text-sky-600" : "text-zinc-400"} />
           AI Co-Pilot
           <div className={`ml-1 w-6 h-3.5 rounded-full p-0.5 transition-colors ${isAiMode ? 'bg-[#06b6d4]' : 'bg-zinc-300'}`}>
@@ -121,12 +121,12 @@ export default function WorkspacePage() {
       <div className="flex-1 min-h-0 overflow-hidden">
         {compact?<div className="mobile-workspace h-full min-h-0 flex flex-col">
           <nav aria-label="Workspace views" className="shrink-0 grid grid-cols-3 gap-1 border-b bg-white p-2">
-            {[['edit','Edit',Pencil],['tailor','AI Tailor',Sparkles],['preview','Preview & PDF',FileText]].map(([key,title,Icon])=><button type="button" key={key} aria-pressed={mobileTab===key} onClick={()=>selectMobileTab(key)} className={'min-h-[48px] min-w-0 rounded-lg flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold '+(mobileTab===key?'bg-sky-100 text-sky-900':'text-zinc-600 hover:bg-zinc-50')}><Icon size={17}/>{title}</button>)}
+            {[['edit','Edit',Pencil],['tailor','AI Tailor',Sparkles],['preview','Preview & PDF',FileText]].map(([key,title,Icon])=><button type="button" key={key} aria-pressed={mobileTab===key} onClick={()=>selectMobileTab(key)} className={'min-h-[48px] min-w-0 rounded-lg flex flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold '+(mobileTab===key?'bg-cyan-50 text-cyan-900':'text-zinc-600 hover:bg-zinc-50')}><Icon size={17}/>{title}</button>)}
           </nav>
           <div className="relative flex-1 min-h-0 overflow-hidden">
             <div className={mobileTab==='edit'?'absolute inset-0 overflow-auto':'hidden'}><EditorPanel/></div>
             <div className={mobileTab==='tailor'?'absolute inset-0':'hidden'}><AnalysisPanel setQuick={setQuick}/></div>
-            {previewOpened&&<div className={mobileTab==='preview'?'absolute inset-0':'hidden'}><PreviewPanel mobile/></div>}
+            {previewOpened&&<div className={mobileTab==='preview'?'absolute inset-0':'hidden'}><PreviewPanel mobile visible={mobileTab==='preview'}/></div>}
           </div>
         </div>:<PanelGroup direction="horizontal" autoSaveId="resumn-workspace-layout-v8">
           
@@ -153,16 +153,16 @@ export default function WorkspacePage() {
 
           <Panel minSize={35} defaultSize={45}>
             {/* 2. MIDDLE PANEL (NEUTRAL OFF-WHITE) */}
-            <div className="h-full bg-[#fafafa] overflow-y-auto relative shadow-inner z-0">
+            <div className="h-full bg-slate-50 overflow-hidden relative z-0">
               <EditorPanel />
             </div>
           </Panel>
 
-          <PanelResizeHandle className="w-1.5 bg-transparent hover:bg-[#fafafa] transition-colors cursor-col-resize border-x border-zinc-100/50 z-20" />
+          <PanelResizeHandle className="w-1 bg-slate-200 hover:bg-cyan-600 transition-colors cursor-col-resize z-20" />
 
           <Panel minSize={35} defaultSize={45} maxSize={65}>
              {/* 3. RIGHT PANEL (WARM EGGSHELL) */}
-            <div className="h-full bg-[#fcf8f2] flex flex-col relative shrink-0 z-0">
+            <div className="h-full bg-slate-100 flex flex-col relative shrink-0 z-0">
               <PreviewPanel />
             </div>
           </Panel>

@@ -119,10 +119,8 @@ async function mobileJourney(engine,ua,width){
   await applyIdea.click();
   assert.equal(await page.getByRole('button',{name:'Rate this',exact:true}).count(),0,'contextual feedback should respect seven-day snooze');
   await page.getByRole('button',{name:'Preview & PDF',exact:true}).click();
-  await page.getByRole('button',{name:'Prepare PDF',exact:true}).waitFor();
   await checkWidth(page);
-  await page.getByRole('button',{name:'Prepare PDF',exact:true}).click();
-  const save=page.getByRole('link',{name:'Save PDF',exact:true});
+  const save=page.getByRole('link',{name:'Download PDF',exact:true});
   await save.waitFor({timeout:60000});
   const bytes=await save.evaluate(async link=>{
    const data=new Uint8Array(await (await fetch(link.href)).arrayBuffer());
@@ -440,7 +438,8 @@ async function desktopJourney(){
   assert.equal(await nameField.inputValue(),'Example Two Names');
   assert.ok(await button('Download PDF').isDisabled());
   await emailField.fill('sample@example.invalid');
-  assert.ok(await button('Download PDF').isEnabled());
+  const download=page.getByRole('link',{name:'Download PDF',exact:true});
+  await download.waitFor();
   await button('Delete Community').click();
   await button('Retry save').waitFor();
   await page.reload();
@@ -468,10 +467,31 @@ async function desktopJourney(){
   const worker=page.workers().find(w=>w.url().includes('/pdf.worker-'));
   assert.ok(worker,'Expected a dedicated PDF worker');
   const before=await canvas.elementHandle();
-  await Promise.all([saved(),page.locator('input[type=number]').first().fill('12')]);
+  await button('Formatting').click();
+  const initialURL=await download.getAttribute('href');
+  const updated=saved();
+  await page.getByLabel('Size (pt)').selectOption('12');
+  assert.equal(await download.count(),0,'stale file must be unavailable during an edit');
+  assert.ok(await before.isVisible(),'retain the previous page while typesetting');
+  await updated;
   await before.waitForElementState('hidden');
   await canvas.waitFor();
   assert.ok(page.workers().includes(worker),'Formatting should reuse the active PDF worker');
+  assert.notEqual(await download.getAttribute('href'),initialURL);
+  assert.equal(await page.getByRole('link',{name:'Open PDF'}).getAttribute('href'),await download.getAttribute('href'));
+  const [latest]=await Promise.all([page.waitForEvent('download'),download.click()]);
+  assert.equal(latest.suggestedFilename(),'Sample_resume.pdf');
+  const {getDocument}=await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task=getDocument({data:new Uint8Array(readFileSync(await latest.path())),isEvalSupported:false});
+  try{
+    const pdf=await task.promise;
+    const text=await (await pdf.getPage(1)).getTextContent();
+    const name=text.items.find(item=>item.str==='EXAMPLE TWO NAMES');
+    assert.ok(name && name.height>28,'download must contain the current name and 12pt layout');
+  }finally{await task.destroy()}
+  await button('Zoom in').click();
+  await button('Fit page').click();
+  assert.equal(await download.getAttribute('href'),await page.getByRole('link',{name:'Open PDF'}).getAttribute('href'));
   console.log('Reload recovery, custom deletion, sharing retry and preview worker reuse PASS');
   await button('Choose template').click();
   const previews=page.locator('img[src$="-preview.webp"]');
@@ -481,6 +501,19 @@ async function desktopJourney(){
    await image.evaluate(el=>el.decode());
   }
   await button('Close templates').click();
+  // Use a real multipage layout and verify navigation does not regenerate the file.
+  await button('Expand Experience').click();
+  const description=page.getByPlaceholder('• Developed X using Y resulting in Z...');
+  await description.fill(Array.from({length:70},(_,i)=>'Tested request '+i+' for missing input and verified the response to incorrect account information.').join('\n'));
+  const next=button('Next page');
+  await next.waitFor();
+  const multiURL=await download.getAttribute('href');
+  await next.click();
+  await page.getByText(/^Page 2 of /).waitFor();
+  await page.locator('canvas[data-ready=true][aria-label^="PDF page 2 of"]').waitFor();
+  await button('Previous page').click();
+  await page.getByText(/^Page 1 of /).waitFor();
+  assert.equal(await download.getAttribute('href'),multiURL);
   assert.equal(await previews.count(),0);
   console.log('desktop 1440px resizable workspace and template previews PASS');
  }finally{await browser.close();}

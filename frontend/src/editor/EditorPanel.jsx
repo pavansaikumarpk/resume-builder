@@ -2,7 +2,7 @@ import {editorLines} from '../utils/editorData.js';
 import { useShallow } from 'zustand/react/shallow';
 import React, { useState, useRef } from 'react';
 import { useResumeStore } from '../store/useResumeStore';
-import { ChevronDown, ChevronUp, GripVertical, Trash2, Github, Linkedin, Mail, Phone, MapPin, User, Plus, Briefcase, GraduationCap, Award, Loader2, Wand2, Link as LinkIcon } from 'lucide-react';
+import { ChevronDown, ChevronUp, GripVertical, Trash2, Github, Linkedin, Mail, Phone, MapPin, User, Plus, Briefcase, GraduationCap, Award, Loader2, FileUp, Link as LinkIcon } from 'lucide-react';
 import AddSectionModal from './AddSectionModal';
 import { DndContext, closestCenter, KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy, useSortable } from '@dnd-kit/sortable';
@@ -48,6 +48,7 @@ const SortableSection = ({ section, isExpanded, onToggle, children, renameSectio
           </div>
           <input
             type="text"
+            aria-label={`Section title for ${section.title}`}
             value={section.title}
             onChange={(e) => renameSection(section.key, e.target.value)}
             onClick={(e) => e.stopPropagation()}
@@ -60,12 +61,12 @@ const SortableSection = ({ section, isExpanded, onToggle, children, renameSectio
               <Trash2 size={16} />
             </button>
           )}
-          <div className={`${styles.iconBtn} ${styles.iconBtnNeutral}`}>
+          <button type="button" aria-label={`${isExpanded ? "Collapse" : "Expand"} ${section.title}`} aria-expanded={isExpanded} className={`${styles.iconBtn} ${styles.iconBtnNeutral}`}>
             {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-          </div>
+          </button>
         </div>
       </div>
-      <div className={`${styles.sectionBody} ${bodyStateClass}`}>
+      <div hidden={!isExpanded} className={bodyStateClass}>
         {children}
       </div>
     </div>
@@ -148,8 +149,8 @@ export const EditorPanel = () => {
         
         <div className={styles.header}>
           <div>
-            <h1 className={styles.title}>Editor</h1>
-            <p className={styles.subtitle}>Structure your content. AI acts on this data.</p>
+            <h1 className={styles.title}>Resume details</h1>
+            <p className={styles.subtitle}>Drag sections to reorder your resume.</p>
           </div>
           <div className={styles.actions}>
             <input type="file" accept="application/pdf" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
@@ -159,15 +160,15 @@ export const EditorPanel = () => {
               disabled={isImporting}
               className={styles.btnSecondary}
             >
-              {isImporting ? <Loader2 size={16} className="animate-spin" /> : <Wand2 size={16} />}
-              {isImporting ? 'Parsing...' : 'PDF Import'}
+              {isImporting ? <Loader2 size={16} className="animate-spin" /> : <FileUp size={16} />}
+              {isImporting ? 'Parsing...' : 'Import PDF'}
             </button>
             <button 
               type="button" 
               onClick={() => setModalOpen(true)} 
               className={styles.btnPrimary}
             >
-              <Plus size={16} /> Add Section
+              <Plus size={16} /> Add section
             </button>
           </div>
         </div>
@@ -268,6 +269,13 @@ export const EditorPanel = () => {
                           <ModernInput label="Field of Study" value={edu.fieldOfStudy || ''} onChange={(e) => updateArrayItem('education', idx, 'fieldOfStudy', e.target.value)} />
                           <ModernInput label="Start Date" value={edu.startDate || ''} onChange={(e) => updateArrayItem('education', idx, 'startDate', e.target.value)} />
                           <ModernInput label="End Date" value={edu.endDate || ''} onChange={(e) => updateArrayItem('education', idx, 'endDate', e.target.value)} />
+                          <ModernInput label="Location" value={edu.location || ''} onChange={e => updateArrayItem('education', idx, 'location', e.target.value)} />
+                          <label className={styles.colSpan2}>
+                            <span className={styles.textareaLabel}>Education details</span>
+                            <textarea className={styles.textareaField} rows={2} placeholder="Honors, coursework or results"
+                              value={editorLines(edu.description ?? edu.bulletPoints ?? edu.text)}
+                              onChange={e => updateArrayItem('education', idx, 'description', e.target.value.split('\n'))} />
+                          </label>
                         </div>
                       </div>
                     ))}

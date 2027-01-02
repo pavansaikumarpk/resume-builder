@@ -5,9 +5,9 @@ import { Check, LayoutTemplate, X } from 'lucide-react';
 import './templateMotion.css';
 
 const TEMPLATES = [
-  { id: 'jakes-resume', name: 'Clean Classic (Tech)', preview: '/jake-preview.webp' },
-  { id: 'harvard-ats', name: 'Elite Suite (Harvard ATS)', preview: '/classic-preview.webp' },
-  { id: 'latex-classic', name: 'Academic (LaTeX)', preview: '/academic-preview.webp' }
+  { id: 'jakes-resume', name: 'Classic', preview: '/jake-preview.webp' },
+  { id: 'harvard-ats', name: 'Harvard', preview: '/classic-preview.webp' },
+  { id: 'latex-classic', name: 'Academic', preview: '/academic-preview.webp' }
 ];
 
 export const TemplateSelector = ({ isOpen, onClose }) => {
@@ -17,12 +17,9 @@ export const TemplateSelector = ({ isOpen, onClose }) => {
   if (!isOpen) return null;
   const activeTemplate = template || 'jakes-resume';
 
-  // Autocloses the modal 350ms after selection for a premium feel
   const handleSelect = (id) => {
-    updateTemplateName(id);
-    setTimeout(() => {
-      onClose();
-    }, 350);
+    if (id !== activeTemplate) updateTemplateName(id);
+    onClose();
   };
 
   return createPortal(
@@ -41,11 +38,11 @@ export const TemplateSelector = ({ isOpen, onClose }) => {
               <LayoutTemplate size={20} strokeWidth={2.5} />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-slate-800 tracking-tight">Select Blueprint</h2>
-              <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mt-0.5">Optimized for ATS systems</p>
+              <h2 className="text-xl font-bold text-slate-800 tracking-tight">Choose a template</h2>
+              <p className="text-xs font-semibold text-slate-600 mt-0.5">Your content stays the same</p>
             </div>
           </div>
-          <button type="button" aria-label="Close templates" onClick={onClose} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors">
+          <button type="button" aria-label="Close templates" onClick={onClose} className="p-2 text-slate-600 hover:text-slate-700 hover:bg-slate-100 rounded-full transition-colors">
             <X size={24} />
           </button>
         </header>

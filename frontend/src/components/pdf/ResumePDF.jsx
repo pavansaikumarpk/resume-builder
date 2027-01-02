@@ -21,14 +21,9 @@ const canSplitEntry = entry => {
         [entry.name, entry.company, entry.position, entry.subtitle].join(' ').length > 200;
 };
 
-const getSkillString = (items) => {
-    if (!items || !Array.isArray(items)) return '';
-    return items.map(item => typeof item === 'string' ? item : item.name).filter(Boolean).join(', ');
-};
-
 const getStylesConfig = (docStyle) => {
     const isHelvetica = docStyle?.fontFamily !== 'Times-Roman';
-    const baseSize = Number(docStyle?.fontSize) || 10;
+    const baseSize = Math.max(8, Math.min(18, Number(docStyle?.fontSize) || 10));
     
     const marginsMap = { compact: 24, standard: 36, spacious: 48 };
     const lineSpacingMap = { tight: 1.15, standard: 1.25, loose: 1.4 };
@@ -69,16 +64,16 @@ const ContactRenderer = ({ personal, justify, fontSize }) => {
         {personal.headline && <Text style={{ textAlign: justify === 'center' ? 'center' : 'left', fontSize: fontSize + 1, marginBottom: 4 }}>{personal.headline}</Text>}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: alignVal, marginBottom: 8 }}>
             {items.map((item, index) => (
-                <View key={index} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 2 }}>
+                <View key={index} style={{ flexDirection: 'row', alignItems: 'center', maxWidth: '100%', marginBottom: 2 }}>
                     {item.type === 'link' ? (
-                        <Link src={safeUrl(item.val)} style={{ fontSize, color: '#000', textDecoration: 'none' }}>
+                        <Link src={safeUrl(item.val)} style={{ fontSize, flexShrink: 1, color: '#000', textDecoration: 'none' }}>
                             {item.label}
                         </Link>
                     ) : (
-                        <Text style={{ fontSize, color: '#000' }}>{item.val}</Text>
+                        <Text style={{ fontSize, flexShrink: 1, color: '#000' }}>{item.val}</Text>
                     )}
                     {index < items.length - 1 && (
-                        <Text style={{ fontSize, color: '#000', marginHorizontal: 6 }}>|</Text>
+                        <Text style={{ fontSize, flexShrink: 1, color: '#000', marginHorizontal: 6 }}>|</Text>
                     )}
                 </View>
             ))}
@@ -91,10 +86,10 @@ const HarvardTemplate = ({ data, config }) => {
     const styles = StyleSheet.create({
         page: { fontFamily: config.fonts.regular, fontSize: config.fonts.size, padding: config.layout.padding, color: '#000', lineHeight: config.layout.lineHeight },
         headerText: { textAlign: 'center', marginBottom: 10 },
-        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, textTransform: 'uppercase', marginBottom: 4 },
-        sectionTitle: { fontFamily: config.fonts.bold, fontSize: config.fonts.h2, textTransform: 'uppercase', borderTopWidth: 1, borderTopColor: '#000', borderBottomWidth: 1, borderBottomColor: '#000', paddingVertical: 2, marginBottom: 4, marginTop: 10, textAlign: 'center' },
+        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, lineHeight: 1.15, maxWidth: '100%', textTransform: 'uppercase', marginBottom: 4 },
+        sectionTitle: { fontFamily: config.fonts.bold, fontSize: config.fonts.h2, lineHeight: 1.2, textTransform: 'uppercase', borderTopWidth: 1, borderTopColor: '#000', borderBottomWidth: 1, borderBottomColor: '#000', paddingVertical: 2, marginBottom: 4, marginTop: 10, textAlign: 'center' },
         row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 1 },
-        bold: { fontFamily: config.fonts.bold, fontSize: config.fonts.h3 },
+        bold: { fontFamily: config.fonts.bold, fontSize: config.fonts.h3, flexShrink: 1 },
         italic: { fontFamily: config.fonts.italic },
         bulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 2, paddingLeft: 8 },
         bullet: { width: 14, fontFamily: config.fonts.bold },
@@ -136,6 +131,9 @@ const HarvardTemplate = ({ data, config }) => {
                                     <Text style={styles.italic}>{edu.degree} {edu.fieldOfStudy ? `in ${edu.fieldOfStudy}` : ''}</Text>
                                     <Text style={styles.italic}>{formatDates(edu.startDate, edu.endDate)}</Text>
                                 </View>
+                                {entryLines(edu).map((line, j) => (
+                                    <Text key={j} style={{ marginTop: 2 }}>{line}</Text>
+                                ))}
                             </View>
                         ))}
                     </View>
@@ -151,7 +149,7 @@ const HarvardTemplate = ({ data, config }) => {
                                     <Text>{formatDates(exp.startDate, exp.endDate)}</Text>
                                 </View>
                                 <View style={styles.row}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}>
                                         <Text style={styles.italic}>{exp.company}</Text>
                                         {exp.link && (
                                             <Text style={{ fontFamily: config.fonts.regular, marginLeft: 4 }}>
@@ -178,7 +176,7 @@ const HarvardTemplate = ({ data, config }) => {
                         {data.projects.map((proj, i) => (
                             <View key={i} wrap={canSplitEntry(proj)} style={{ marginBottom: 6 }}>
                                 <View minPresenceAhead={50} style={styles.row}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}>
                                         <Text style={styles.bold}>{proj.name || proj.title}</Text>
                                         {proj.link && (
                                             <Text style={{ fontFamily: config.fonts.regular, marginLeft: 6 }}>
@@ -289,11 +287,11 @@ const JakesTemplate = ({ data, config }) => {
     const styles = StyleSheet.create({
         page: { padding: config.layout.padding, fontFamily: config.fonts.regular, fontSize: config.fonts.size, color: '#000', lineHeight: config.layout.lineHeight },
         header: { textAlign: 'center', marginBottom: 8 },
-        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
+        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, lineHeight: 1.15, maxWidth: '100%', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
         
         sectionTitle: { 
             fontFamily: config.fonts.bold, 
-            fontSize: config.fonts.h2, 
+            fontSize: config.fonts.h2, lineHeight: 1.2,
             textTransform: 'uppercase',
             borderBottomWidth: 1, 
             borderBottomColor: '#000', 
@@ -304,7 +302,7 @@ const JakesTemplate = ({ data, config }) => {
         },
         
         row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 1 },
-        bold: { fontFamily: config.fonts.bold, fontSize: config.fonts.h3 },
+        bold: { fontFamily: config.fonts.bold, fontSize: config.fonts.h3, flexShrink: 1 },
         italic: { fontFamily: config.fonts.italic },
         bulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 2, paddingLeft: 12 },
         bullet: { width: 12, fontFamily: config.fonts.regular },
@@ -346,6 +344,9 @@ const JakesTemplate = ({ data, config }) => {
                                     <Text style={styles.italic}>{edu.degree} {edu.fieldOfStudy ? `in ${edu.fieldOfStudy}` : ''}</Text>
                                     <Text style={styles.italic}>{formatDates(edu.startDate, edu.endDate)}</Text>
                                 </View>
+                                {entryLines(edu).map((line, j) => (
+                                    <Text key={j} style={{ marginTop: 2 }}>{line}</Text>
+                                ))}
                             </View>
                         ))}
                     </View>
@@ -361,7 +362,7 @@ const JakesTemplate = ({ data, config }) => {
                                     <Text>{formatDates(exp.startDate, exp.endDate)}</Text>
                                 </View>
                                 <View style={styles.row}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}>
                                         <Text style={styles.italic}>{exp.company}</Text>
                                         {exp.link && (
                                             <Text style={{ fontFamily: config.fonts.regular, marginLeft: 4 }}>
@@ -388,7 +389,7 @@ const JakesTemplate = ({ data, config }) => {
                         {data.projects.map((proj, i) => (
                             <View key={i} wrap={canSplitEntry(proj)} style={styles.sectionBlock}>
                                 <View minPresenceAhead={50} style={styles.row}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1 }}>
                                         <Text style={styles.bold}>{proj.name || proj.title}</Text>
                                         {proj.link && (
                                             <Text style={{ fontFamily: config.fonts.regular, marginLeft: 6 }}>
@@ -499,10 +500,10 @@ const LatexTemplate = ({ data, config }) => {
     const styles = StyleSheet.create({
         page: { fontFamily: config.fonts.regular, fontSize: config.fonts.size, padding: config.layout.padding, color: '#000', lineHeight: config.layout.lineHeight },
         headerText: { textAlign: 'left', marginBottom: 10 },
-        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, marginBottom: 4 },
-        sectionTitle: { fontFamily: config.fonts.bold, fontSize: config.fonts.h2, textTransform: 'uppercase', borderBottomWidth: 1.5, borderBottomColor: '#000', paddingBottom: 2, marginBottom: 6, marginTop: 10 },
+        name: { fontFamily: config.fonts.bold, fontSize: config.fonts.h1, lineHeight: 1.15, maxWidth: '100%', marginBottom: 4 },
+        sectionTitle: { fontFamily: config.fonts.bold, fontSize: config.fonts.h2, lineHeight: 1.2, textTransform: 'uppercase', borderBottomWidth: 1.5, borderBottomColor: '#000', paddingBottom: 2, marginBottom: 6, marginTop: 10 },
         row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 1 },
-        bold: { fontFamily: config.fonts.bold, fontSize: config.fonts.h3 },
+        bold: { fontFamily: config.fonts.bold, fontSize: config.fonts.h3, flexShrink: 1 },
         italic: { fontFamily: config.fonts.italic },
         bulletRow: { flexDirection: 'row', alignItems: 'flex-start', marginTop: 2, paddingLeft: 12 },
         bullet: { width: 12, fontFamily: config.fonts.bold },
@@ -546,6 +547,9 @@ const LatexTemplate = ({ data, config }) => {
                                     <Text>{edu.institution}</Text>
                                     <Text>{edu.location || ''}</Text>
                                 </View>
+                                {entryLines(edu).map((line, j) => (
+                                    <Text key={j} style={{ marginTop: 2 }}>{line}</Text>
+                                ))}
                             </View>
                         ))}
                     </View>

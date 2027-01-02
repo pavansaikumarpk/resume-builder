@@ -1,0 +1,114 @@
+.pdf-workspace {
+  container-type:inline-size;
+  height:100%;
+  display:flex;
+  flex-direction:column;
+  color:#203049;
+  background:#e8edf3;
+}
+.pdf-toolbar,.pdf-controls,.pdf-actions,.pdf-tool,.pdf-primary {
+  display:flex;
+  align-items:center;
+  gap:6px;
+}
+.pdf-toolbar {
+  position:relative;
+  z-index:2;
+  flex-wrap:wrap;
+  justify-content:space-between;
+  padding:10px 14px;
+  background:#fff;
+  border-bottom:1px solid #ccd6e1;
+}
+.pdf-tool,.pdf-primary {
+  justify-content:center;
+  border-radius:7px;
+  min-height:38px;
+  padding:0 9px;
+  font-size:12px;
+  font-weight:600;
+  white-space:nowrap;
+  transition:background .15s;
+}
+.pdf-tool {color:#394c63}
+.pdf-tool:hover,.pdf-tool[aria-expanded=true],.pdf-tool[aria-pressed=true] {background:#ecf5f7;color:#07566a}
+.pdf-primary {order:2;background:#086272;color:white;padding:0 15px;min-width:136px}
+.pdf-primary:hover {background:#094957}
+.pdf-primary:disabled {background:#e1e7ee;color:#526277;cursor:default}
+.pdf-actions {flex-wrap:wrap;justify-content:flex-end}
+.pdf-tool:focus-visible,.pdf-primary:focus-visible,.pdf-format select:focus-visible {
+  outline:3px solid #0284c7;outline-offset:2px;
+}
+.pdf-share {right:0}
+.pdf-format {
+  width:100%;
+  display:grid;
+  grid-template-columns:1.4fr .85fr 1fr 1fr;
+  gap:8px;
+  border-top:1px solid #e2e8f0;
+  padding:10px 0 2px;
+}
+.pdf-format label {min-width:0;font-size:12px;color:#465973;font-weight:500}
+.pdf-format select {
+  display:block;width:100%;min-height:36px;background:white;
+  padding:4px;margin-top:4px;border:1px solid #c9d2de;border-radius:6px;color:#172539;
+}
+.pdf-notice {width:100%;font-size:12px;color:#894107}
+.pdf-scroll {
+  flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;
+  background:#e7ecf2;
+}
+.pdf-pages {padding:0 clamp(10px,2.4%,24px) 6px}
+.pdf-page-count {
+  position:sticky;left:0;top:0;z-index:1;
+  display:flex;align-items:center;justify-content:center;gap:12px;
+  min-height:34px;background:#e7ecf2;
+  padding:2px;font-size:12px;text-align:center;color:#495c72;font-weight:500;
+  font-variant-numeric:tabular-nums;
+}
+.pdf-page-count button {
+  display:grid;place-items:center;width:36px;height:32px;border-radius:6px;
+}
+.pdf-page-count button:enabled:hover {background:#fff}
+.pdf-page-count button:disabled {opacity:.4}
+.pdf-paper,.pdf-placeholder {max-width:830px;margin-inline:auto}
+.pdf-paper canvas {box-shadow:0 2px 4px #1e293b12,0 7px 22px #1e293b12;outline:1px solid #cdd6de}
+.pdf-placeholder {
+  aspect-ratio:595/842;background:white;padding:8%;
+}
+.pdf-placeholder:before {
+  content:"";display:block;height:32%;
+  background:repeating-linear-gradient(#edf1f6 0 6px,transparent 6px 20px);
+}
+@container (max-width: 740px) {
+  .pdf-controls,.pdf-actions {gap:2px}
+  .pdf-workspace .pdf-actions .pdf-tool span {display:none}
+  .pdf-toolbar {padding:9px}
+}
+@container (max-width: 600px) {
+  .pdf-controls .pdf-tool span {display:none}
+  .pdf-controls .pdf-tool,.pdf-workspace .pdf-actions .pdf-tool {width:39px;height:42px}
+  .pdf-share {right:auto;left:-110px}
+}
+@container (max-width: 405px) {
+  .pdf-controls,.pdf-actions {width:100%;justify-content:space-between}
+  .pdf-controls .pdf-tool {flex-direction:column;gap:2px;font-size:11px;width:auto;min-width:55px}
+  .pdf-controls .pdf-tool span {display:inline}
+  .pdf-share {left:auto;right:0}
+  .pdf-actions .pdf-primary {flex:1;min-height:44px}
+  .pdf-workspace .pdf-actions .pdf-tool {width:44px}
+  .pdf-format {grid-template-columns:1fr 1fr}
+}
+@media (max-width:1023px) {
+  .pdf-toolbar {padding:5px 10px 8px}
+  .pdf-tool,.pdf-primary,.pdf-page-count button {min-height:44px}
+  .pdf-format select {font-size:16px}
+  .quick-phone .pdf-actions {flex:1;flex-wrap:nowrap;gap:2px}
+  .quick-phone .pdf-actions .pdf-tool span {display:none}
+  .quick-phone .pdf-tool {width:42px}
+  .quick-phone .pdf-primary {min-width:120px;padding-inline:8px}
+  .pdf-format {max-height:25dvh;overflow:auto}
+}
+@media (max-height:520px) {
+  .pdf-toolbar {max-height:40dvh;overflow:auto}
+}

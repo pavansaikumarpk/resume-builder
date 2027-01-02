@@ -11,3 +11,11 @@ test('legacy skill groups and null items render safely',()=>{
  assert.equal(skillText({items:[null,{name:'React'},'Java']}),'React, Java');
  assert.deepEqual(pdfBulletLines(null),[]);
 });
+
+import {pdfFilename} from '../src/utils/pdfFilename.js';
+test('Download names are readable and have one extension',()=>{
+  assert.equal(pdfFilename('Job application.pdf.pdf'),'Job_application.pdf');
+  assert.equal(pdfFilename('Untitled Resume',{personalInfo:{name:'Test Candidate'}}),'Test_Candidate_Resume.pdf');
+  assert.equal(pdfFilename('../Developer / QA'),'Developer_QA.pdf');
+  assert.equal(pdfFilename('...'),'Resume.pdf');
+});

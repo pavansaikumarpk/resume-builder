@@ -159,3 +159,23 @@ test('A metric must describe its own activity even when both bullets belong to o
     assert.equal((await run('separate-activity-'+i,input)).result.summary,i===3 ? summary : '');
   }
 });
+
+test('Reject ungrounded qualitative outcomes in both fields, retaining supported edits in one call', async t => {
+  const input={...body, points:[{id:'p1',text:'Built a sales dashboard in Python.'}]};
+  let response;
+  const calls=[];
+  t.mock.method(axios,'post',async (_,payload)=>{
+    calls.push(payload);
+    return {data:{choices:[{message:{content:JSON.stringify(response)}}]}};
+  });
+  for (const [i,suffix] of [' that eliminated escalations across the company',' and won a national award',
+    ' and increased customer retention',' that automated weekly reporting for enterprise clients',''].entries()) {
+    const text='Created a sales dashboard in Python'+suffix+'.';
+    response={role:'',company:'',summary:text,edits:[{id:'p1',text}],additions:[]};
+    const {result}=await run('impact-'+i,input);
+    assert.equal(result.summary,suffix?'':text);
+    assert.equal(result.edits.length,suffix?0:1);
+  }
+  assert.equal(calls.length,5);
+  assert.ok(calls.every(call=>call.max_completion_tokens===1125));
+});

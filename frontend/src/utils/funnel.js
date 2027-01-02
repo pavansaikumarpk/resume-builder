@@ -1,7 +1,7 @@
 // Count ordered steps once per tab per IST day without sending a visitor identifier.
 const key = 'hr.application.steps.v1';
 const order = ['visit', 'signup', 'download'];
-const channels = ['college', 'placement', 'linkedin', 'instagram', 'guide', 'direct'];
+const channels = ['college', 'placement', 'linkedin', 'instagram', 'x', 'reddit', 'guide', 'direct'];
 export function recordStep(step, send, storage, search = '', now = Date.now()) {
   const date = new Date(now + 330 * 60000).toISOString().slice(0, 10);
   let previous;
@@ -13,7 +13,8 @@ export function recordStep(step, send, storage, search = '', now = Date.now()) {
   if (previous?.date !== date || !channels.includes(previous?.channel)) previous = null;
   if (step === 'visit' && previous) return;
   if (step !== 'visit' && (!previous || order[previous.index + 1] !== step)) return;
-  const source = new URLSearchParams(search).get('utm_source');
+  const raw = new URLSearchParams(search).get('utm_source')?.toLowerCase();
+  const source = raw === 'twitter' ? 'x' : raw;
   const channel = previous?.channel || (channels.includes(source) ? source : 'direct');
   try {
     storage.setItem(key, JSON.stringify({ date, channel, index: order.indexOf(step) }));

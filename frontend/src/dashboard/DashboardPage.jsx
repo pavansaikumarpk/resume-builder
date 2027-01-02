@@ -1,3 +1,5 @@
+import { guestDraft, discardGuest, linkGuestJob } from '../utils/guestTransfer';
+import { importedResumeData } from '../utils/importedResume';
 import React, { useEffect, useState } from 'react';
 import { useResumeStore } from '../store/useResumeStore';
 import { useNavigate } from 'react-router-dom';
@@ -16,6 +18,38 @@ export default function DashboardPage() {
   const [editTitle, setEditTitle] = useState('');
 
   useEffect(() => { fetchResumes(); }, [fetchResumes]);
+
+  const [hasGuest, setHasGuest] = useState(() => Boolean(guestDraft()));
+  const [guestMessage, setGuestMessage] = useState('');
+  async function importGuest() {
+    if (isCreating) return;
+    const draft = guestDraft();
+    if (!draft) {
+      setHasGuest(false);
+      setGuestMessage('The guest check expired. Run a new check to continue.');
+      return;
+    }
+    setIsCreating(true);
+    setGuestMessage('');
+    try {
+      const { data } = await api.post('/import/text', { text: draft.text }, { timeout: 120000 });
+      if (guestDraft() !== draft || useAuthStore.getState().user !== user) {
+        setGuestMessage('The session changed. Nothing was saved.');
+        return;
+      }
+      const saved = await api.post('/resume', {
+        title: 'Imported resume', resumeData: importedResumeData(data.resumeData)
+      });
+      if (useAuthStore.getState().user !== user) return;
+      linkGuestJob(saved.data._id, draft.jd);
+      if (data.warning) alert(data.warning);
+      navigate('/workspace/' + saved.data._id, { state: { quickStart: true } });
+    } catch (error) {
+      setGuestMessage(error.response?.data?.message || 'Could not confirm import. Check your resumes before retrying.');
+    } finally {
+      setIsCreating(false);
+    }
+  }
 
   const handleCreateNew = async (quickStart=false) => {
     if(isCreating)return;
@@ -87,6 +121,18 @@ export default function DashboardPage() {
           </div>
         </div>
 
+        {hasGuest && (
+          <section className="mb-5 rounded-xl border border-cyan-200 bg-cyan-50 p-5 text-sm">
+            <h2 className="text-lg font-semibold">Continue your guest check</h2>
+            <p className="my-2">Import sends your resume text for processing, which may use Groq,
+              and saves a new resume in this account. Your job description stays here until you request AI tailoring.</p>
+            <button disabled={isCreating} onClick={importGuest} className="rounded-lg bg-cyan-800 px-4 py-3 font-semibold text-white disabled:opacity-60">
+              {isCreating ? 'Working…' : 'Import and save as new'}
+            </button>
+            <button disabled={isCreating} onClick={() => { discardGuest(); setHasGuest(false); setGuestMessage(''); }} className="px-4 py-3 font-semibold">Discard</button>
+          </section>
+        )}
+        {guestMessage && <p role="alert" className="mb-4 text-sm text-red-800">{guestMessage}</p>}
         <div className="mb-3"><FeedbackPanel source="dashboard" question="How is HaveResume working for you?"/></div>
         {listError&&<div role="alert" className="mb-4 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-800 flex flex-wrap gap-3 items-center">{listError}<button type="button" onClick={fetchResumes} className="rounded-md border border-red-200 px-3 py-2 font-semibold">Retry</button></div>}
         {isLoading && resumes.length === 0 ? (

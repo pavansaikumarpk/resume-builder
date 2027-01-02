@@ -1,3 +1,4 @@
+import { QuickMatchResult } from '../components/QuickMatchResult';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -306,18 +307,13 @@ export default function QuickResume({ source, style, jd, close }) {
             {rank && plan.profile && !choices.some(c=>c.kind==='summary' && selected.has(c.id)) && <p className="text-xs text-slate-600">Profile assembled from your role, projects and matching skills. Turn off prioritization to restore the original.</p>}
             {plan.shortened && (
               <p className="text-xs text-amber-800">
-                Long posting. AI used the beginning and end. Local matching checked the full description.
+                Long posting. AI used selected excerpts. Local matching checked the full description.
               </p>
             )}
             <fieldset disabled={working || busy} className="min-w-0 space-y-3">
-              {plan.match.total > 0 && (
-                <div className="rounded-xl border border-slate-200 p-3 space-y-2">
-                  <h3 className="font-semibold text-sm">Job keywords in your original resume</h3>
-                  <div className="flex flex-wrap gap-1.5 text-xs">
-                    {plan.match.mentioned.map(term => <span key={term} className="break-words max-w-full rounded-md bg-emerald-50 text-emerald-900 px-2 py-1">✓ {term}</span>)}
-                    {plan.match.notFound.map(term => <span key={term} className="break-words max-w-full rounded-md bg-amber-50 text-amber-950 px-2 py-1">Check · {term}</span>)}
-                  </div>
-                  <p className="text-xs text-slate-600">Keyword matches alone do not measure job fit.</p>
+              {(plan.match.total > 0 || plan.match.options?.length > 0) && (
+                <div className="rounded-xl border border-slate-200 p-3">
+                  <QuickMatchResult match={plan.match} compact />
                 </div>
               )}
               <details className="rounded-xl border border-slate-200 p-3 space-y-3">
@@ -386,16 +382,6 @@ export default function QuickResume({ source, style, jd, close }) {
                   </details>
                 )}
               </details>
-              {plan.alternatives.map((a, i) => (
-                <details className="text-xs" key={i}>
-                  <summary className="cursor-pointer text-slate-700">
-                    {a.matched.length
-                      ? 'One option is enough · matched ' + a.matched.join(', ')
-                      : 'Choose one requirement · review the alternatives'}
-                  </summary>
-                  <p>{a.quote}</p>
-                </details>
-              ))}
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold">
                   {choices.length ? `${selected.size} of ${choices.length} selected` : working ? 'Checking wording…' : 'No edits to review'}

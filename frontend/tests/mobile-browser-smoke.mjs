@@ -202,7 +202,7 @@ async function guestJourney(){
   await page.getByRole('textbox',{name:'Your resume'}).fill('Private fictional sample: Developed Python APIs and PostgreSQL services.');
   await page.getByRole('textbox',{name:'Job description'}).fill('Backend developer using Python, PostgreSQL and Docker.');
   await page.getByRole('button',{name:'Check matching terms'}).click();
-  await page.getByText('2 of 3 detected technical terms appear in the resume',{exact:true}).waitFor();
+  await page.getByText('2 of 3 detected job terms appear in the resume',{exact:true}).waitFor();
   await checkWidth(page);
   for(let i=0;i<20&&!requests.some(r=>r.body?.includes('guest_check_complete'));i++)await delay(100);
   assert.ok(requests.every(r=>r.path==='/api/telemetry'&&!/Private fictional sample|PostgreSQL|Backend developer/.test(r.body||'')),'Guest resume text left browser');
@@ -225,6 +225,43 @@ async function guestJourney(){
   await page.getByRole('button',{name:'Try sample text'}).click();
   await page.getByRole('button',{name:'Check matching terms'}).click();
   await page.getByText(/Maintain deployment pipelines/).last().waitFor();
+  const keep=page.getByRole('checkbox',{name:/Keep my resume text/});
+  assert.equal(await keep.isChecked(),false);
+  await keep.check();
+  const jd=await page.getByRole('textbox',{name:'Job description'}).inputValue();
+  const text=await page.getByRole('textbox',{name:'Your resume'}).inputValue();
+  let imports=0,saves=0;
+  await context.route('**/api/**',route=>{
+    const req=route.request(),path=new URL(req.url()).pathname;
+    const json=data=>route.fulfill({json:data});
+    if(path==='/api/auth/signup')return json(user);
+    if(path==='/api/import/text'){
+      imports++;
+      assert.deepEqual(req.postDataJSON(),{text});
+      return json({resumeData:resume.resumeData});
+    }
+    if(path==='/api/resume'&&req.method()==='POST'){
+      saves++;
+      assert.equal(req.postDataJSON().resumeData.summary,'Developer');
+      return json(resume);
+    }
+    if(path==='/api/resume')return json([]);
+    if(path==='/api/resume/'+id)return json(resume);
+    return route.fallback();
+  });
+  await page.getByRole('link',{name:'Tailor my resume'}).click();
+  await page.getByPlaceholder('Enter your full name').fill('Sample Student');
+  await page.getByPlaceholder('Enter your email address').fill('sample@example.invalid');
+  await page.getByPlaceholder('Enter your password').fill('sample-password');
+  await page.getByRole('button',{name:'Create account',exact:true}).click();
+  const confirm=page.getByRole('button',{name:'Import and save as new'});
+  await confirm.waitFor();
+  assert.equal(imports+saves,0);
+  await confirm.click();
+  await page.waitForURL('**/workspace/'+id);
+  await page.waitForFunction(value=>[...document.querySelectorAll('textarea')].some(t=>t.value===value),jd);
+  assert.equal(imports,1);assert.equal(saves,1);
+  await checkWidth(page);
   await page.goto(origin+'/campus.html');
   await page.getByRole('heading',{name:'LinkedIn'}).waitFor();
   await checkWidth(page);

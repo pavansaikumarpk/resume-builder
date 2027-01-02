@@ -48,7 +48,7 @@ const lines = (jd) =>
 // in one clause without dropping adjacent positive requirements.
 function requested(line) {
   return line
-    .split(/;|,?\s+but\s+|,\s*(?=no\b)/i)
+    .split(/;|,?\s+but\s+|,\s*(?=no\b|[^,;]{1,60}\bnot (?:required|needed|necessary)\b)|(?<=\brequired),\s*/i)
     .filter(
       (part) =>
         !(
@@ -141,10 +141,21 @@ export function quickPlan(data, jobDescription, ai = {}) {
     .join('\n')
     .slice(0, 2600);
   // Keep duties and qualifications ahead of benefits and administrative boilerplate.
-  const focused =
-    [...new Set([...requirements, ...choices.map((g) => g.quote)])].join('\n') || jobDescription;
-  const excerpt =
-    focused.length <= 11000 ? focused : focused.slice(0, 8000) + '\n…\n' + focused.slice(-2997);
+  const unique = new Map();
+  for (const line of [...requirements, ...choices.map(g => g.quote)]) {
+    const key = line.toLowerCase().replace(/\s+/g, ' ');
+    if (!unique.has(key)) unique.set(key, line);
+  }
+  const focused = [...unique.values()].join('\n') || jobDescription;
+  let excerpt = focused;
+  if (focused.length > 11000) {
+    // Keep both ends for context and reserve room for requirements buried in the middle.
+    const middle = focused.slice(4000, -2000);
+    const duties = lines(middle).filter(line =>
+      /\b(?:must|required|essential|qualifications?|responsibilities|design|test|develop|build|analy[sz]e|manage|support|evaluate|write|maintain|collaborate|deliver|review|optimi[sz]e)\b/i.test(line)
+    ).map(line => line.slice(-800)).join('\n');
+    excerpt = [focused.slice(0,4000), (duties || middle).slice(0,4994), focused.slice(-2000)].join('\n…\n');
+  }
   const request = { jobDescription: excerpt, context, points: [] };
   const sent = new Set();
   for (const { id, text, section, i } of ordered) {

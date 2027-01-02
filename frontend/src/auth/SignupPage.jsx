@@ -9,7 +9,7 @@ const AuthInput = ({ label, icon: Icon, type, value, onChange, minLength }) => (
   <label className="block mb-3 sm:mb-4">
     <span className="block text-xs font-semibold text-slate-600 mb-1.5">{label}</span>
     <div className="relative">
-      <Icon className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+      <Icon className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-600" size={17} />
       <input type={type} name={type==='text'?'name':type} autoComplete={type==='text'?'name':type==='password'?'new-password':'email'} autoCapitalize={type==='email'?'none':undefined} value={value} onChange={onChange} required minLength={minLength} className="w-full h-11 sm:h-12 bg-white border border-slate-200 rounded-lg pl-10 pr-4 text-base sm:text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all" placeholder={`Enter your ${label.toLowerCase()}`} />
     </div>
   </label>
@@ -62,10 +62,10 @@ export const SignupPage = () => {
           <div className="mb-4 sm:mb-7"><p className="text-[11px] font-bold tracking-[0.16em] text-blue-600 mb-2">GET STARTED</p><h2 className="text-2xl font-bold tracking-tight text-slate-950">Create your account</h2><p className="mt-2 text-sm leading-6 text-slate-500">Your resumes will be saved to your account.</p></div>
           
           <div className="mb-3 sm:mb-5"><GoogleAuthButton mode="signup" onSuccess={handleGoogleSuccess} onError={setError} disabled={isLoading}/></div>
-          <div className="flex items-center gap-3 mb-3 sm:mb-6"><div className="h-px bg-slate-200 flex-1" /><span className="text-xs text-slate-400">or continue with email</span><div className="h-px bg-slate-200 flex-1" /></div>
+          <div className="flex items-center gap-3 mb-3 sm:mb-6"><div className="h-px bg-slate-200 flex-1" /><span className="text-xs text-slate-600">or continue with email</span><div className="h-px bg-slate-200 flex-1" /></div>
           <form onSubmit={handleSubmit} aria-busy={isLoading}><AuthInput label="Full name" icon={User} type="text" value={username} onChange={(e) => setUsername(e.target.value)} minLength={2} /><AuthInput label="Email address" icon={Mail} type="email" value={email} onChange={(e) => setEmail(e.target.value)} /><AuthInput label="Password" icon={Lock} type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} /><p className="mb-3 text-xs text-slate-500">Use at least 6 characters.</p>{error && <div role="alert" className="mb-3 p-2 bg-red-50 text-red-700 text-sm rounded-lg border border-red-100">{error}</div>}<button type="submit" disabled={isLoading} className="w-full min-h-12 scroll-m-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-sm transition-all shadow-sm hover:shadow-md flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">{isLoading ? <Loader2 size={17} className="animate-spin" /> : 'Create account'}</button></form>
           <div className="mt-3"><a className="text-sm text-blue-700 underline" href="/#support">Contact support</a><FeedbackPanel source="signup" initialCategory="authentication" label={error?"Report a signup problem":"Having trouble? Send feedback"} question="What went wrong with signup?"/></div>
-          <p className="mt-5 text-center text-xs leading-5 text-slate-400">Your resume is private by default. Read our <a href="/privacy.html" className="underline text-blue-700">privacy and data use notice</a> before continuing.</p>
+          <p className="mt-5 text-center text-xs leading-5 text-slate-600">Your resume is private by default. Read our <a href="/privacy.html" className="underline text-blue-700">privacy and data use notice</a> before continuing.</p>
         </div>
       </main>
     </div>

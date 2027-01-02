@@ -1,3 +1,4 @@
+import { discardGuest } from '../utils/guestTransfer';
 import {clearDrafts} from '../utils/draftRecovery.js';
 import {create} from 'zustand';
 import api from '../utils/api';
@@ -28,6 +29,6 @@ export const useAuthStore=create((set,get)=>{
   login:(email,password)=>authenticate('login',{email,password}),
   signup:(username,email,password)=>authenticate('signup',{username,email,password}),
   googleAuth:token=>authenticate('google',{token}),
-  logout:()=>{resetSteps();clearDrafts();clearAuth();set({user:null});window.location.href='/login';}
+  logout:()=>{discardGuest();resetSteps();clearDrafts();clearAuth();set({user:null});window.location.href='/login';}
  };
 });

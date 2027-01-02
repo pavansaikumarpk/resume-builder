@@ -46,6 +46,12 @@ export default function WorkspacePage() {
     return()=>{window.removeEventListener('beforeunload',onBeforeUnload);document.removeEventListener('visibilitychange',onHidden);};
   },[isSaving,saveError,flushPendingSave]);
 
+  useEffect(() => {
+    if (!compact && !isLoading && activeResume?._id === id && location.state?.quickStart) {
+      aiPanelRef.current?.expand();
+    }
+  }, [compact, isLoading, activeResume?._id, id, location.state?.quickStart]);
+
   const toggleAiMode = () => {
     const nextState = !isAiMode;
     setIsAiMode(nextState);

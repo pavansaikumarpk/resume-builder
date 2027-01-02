@@ -2,7 +2,7 @@ const express = require('express');
 const multer = require('multer');
 const os = require('os');
 const crypto = require('crypto');
-const { importResume } = require('../controllers/import-controller');
+const { importResume, importText } = require('../controllers/import-controller');
 const { protect } = require('../middlewares/authmiddleware');
 const { aiUsageMiddleware } = require('../middlewares/aiUsageMiddleware');
 
@@ -24,6 +24,7 @@ const upload = multer({
   },
 });
 
+router.post('/text', protect, aiUsageMiddleware, importText);
 router.post('/', protect, aiUsageMiddleware, upload.single('resumeFile'), importResume);
 
 module.exports = router;

@@ -4,7 +4,7 @@ function report(counts) {
   const total = empty();
   for (const { _id, count } of counts) {
     const match =
-      /^funnel_(college|placement|linkedin|instagram|guide|direct)_(visit|signup|download)$/.exec(_id);
+      /^funnel_(college|placement|linkedin|instagram|x|reddit|guide|direct)_(visit|signup|download)$/.exec(_id);
     if (!match) continue;
     const [, channel, step] = match;
     if (!rows.has(channel)) rows.set(channel, empty());

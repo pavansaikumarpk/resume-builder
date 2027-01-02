@@ -130,3 +130,22 @@ test('AI project headings end the employment section',()=>{
  assert.equal(result.experience.length,1);
  assert.deepEqual(result.projects[0].description,['Built search']);
 });
+
+test('Degree-first education retains school, dates and supporting details',()=>{
+ const {education}=structureFromSource(['Education','B.Tech 2022 – 2026','Example University','Honors'].map(text=>({text})));
+ const row=education[0];
+ assert.deepEqual([row.degree,row.institution,row.startDate,row.endDate],['B.Tech','Example University','2022','2026']);
+ assert.deepEqual(row.description,['Honors']);
+});
+test('Text import validates input and preserves original lines on fallback',async t=>{
+ const {importText}=require('../controllers/import-controller');
+ const res={status(code){this.code=code;return this},json(body){this.body=body}};
+ for(const text of [null,[],{},'short','x'.repeat(100001)]){
+   await importText({body:{text}},res);assert.equal(res.code,400);
+ }
+ const text='Example Candidate\nSummary\n'+('Sample text. '.repeat(4200)).trim();
+ await importText({body:{text}},res);
+ assert.equal(res.code,200);
+ assert.equal(res.body.resumeData.importSource.parser,'text+local');
+ assert.equal(res.body.resumeData.importedText,text);
+});

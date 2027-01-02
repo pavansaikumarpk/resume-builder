@@ -1,6 +1,8 @@
-// An intentionally limited, local technical keyword check. This is not an ATS
+import { professionTerms } from './professionTerms.js';
+// An intentionally limited, local job keyword check. This is not an ATS
 // score, a semantic assessment, an LLM response or a claim of qualification.
 const TERMS=[
+ ...professionTerms,
  ['Prompt engineering',['prompt engineering','prompt design','prompt optimisation','prompt optimization','prompt-engineering']],
  ['Generative AI',['generative ai','genai','gen ai']],
  ['ChatGPT',['chatgpt','chat gpt']],['Claude',['claude','anthropic claude']],['Gemini',['gemini']],
@@ -18,7 +20,7 @@ const pattern=alias=>new RegExp('(^|[^a-z0-9_.+#])'+escape(alias)+'(?=$|[^a-z0-9
 // Only retain expressions for the fixed dictionary. Never cache user-entered skills.
 const patterns=new Map(TERMS.flatMap(([,aliases])=>aliases.map(alias=>[alias,pattern(alias)])));
 function contains(text,alias){
- return (patterns.get(alias)||pattern(alias)).test(text);
+ return text.includes(alias) && (patterns.get(alias)||pattern(alias)).test(text);
 }
 export function skillSourceLine(term,lines){
  const aliases=term.toLowerCase()==='apis'?['api','apis']:TERMS.find(([name])=>name===term)?.[1]||[term.toLowerCase()];

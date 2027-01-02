@@ -60,3 +60,10 @@ test('Guest check highlights prompt experiments over a generic Python report',()
  assert.deepEqual(result.notFound,['Prompt engineering']);
  assert.ok(result.mentioned.includes('Gemini'));
 });
+test('Public campaign links group Twitter and X, and keep Reddit distinct',()=>{
+  for (const [source,channel] of [['Twitter','x'],['X','x'],['reddit','reddit']]) {
+    const events=[];
+    recordStep('visit',event=>events.push(event),{getItem:()=>null,setItem:()=>{}},'?utm_source='+source);
+    assert.deepEqual(events,['funnel_'+channel+'_visit']);
+  }
+});

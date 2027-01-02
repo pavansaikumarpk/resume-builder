@@ -1,3 +1,4 @@
+import {matchCounts} from '../utils/roleFocus.js';
 import React,{useMemo,useState} from 'react';
 import {Sparkles,Loader2,Target,AlertCircle,Check,Undo2,RotateCcw} from 'lucide-react';
 import {useResumeStore} from '../store/useResumeStore';
@@ -45,6 +46,7 @@ export const AnalysisPanel=({setQuick})=>{
  const resume=useResumeStore(s=>s.activeResume?.resumeData);
  const evidence=useMemo(()=>resumeEvidence(resume),[resume]);
  const match=useMemo(()=>analyzeJob(evidence,jd).match,[evidence,jd]);
+ const counts=matchCounts(match);
  const loading=useResumeStore(s=>s.isTailoring),importing=useResumeStore(s=>s.isImporting);
  const error=useResumeStore(s=>s.reviewError),result=useResumeStore(s=>s.generatedBullets),session=useResumeStore(s=>s.reviewSession);
  const generate=useResumeStore(s=>s.generateRecommendations),reset=useResumeStore(s=>s.clearGeneratedBullets);
@@ -106,7 +108,7 @@ export const AnalysisPanel=({setQuick})=>{
        {pasteHint&&<p role="status" className="text-xs">{pasteHint}</p>}
        <textarea id="target-jd" value={jd} onChange={e=>{setPasteHint("");setJD(e.target.value)}} disabled={loading} maxLength={30000} rows={7} placeholder="Paste the full job description…" className="w-full rounded-xl border border-zinc-200 bg-white p-3 text-base sm:text-sm leading-relaxed"/>
        <p className="text-right text-[11px] text-zinc-500">{jd.length.toLocaleString()} / 30,000</p>
-       {jd.trim().length>=20&&match.total>0&&<details className={box}><summary className="cursor-pointer text-xs font-semibold text-slate-700">Instant technical match · {match.mentioned.length}/{match.total} terms found</summary><div className="mt-2"><QuickMatchResult match={match}/></div></details>}
+       {jd.trim().length>=20&&counts.total>0&&<details className={box}><summary className="cursor-pointer text-xs font-semibold text-slate-700">Job match · {counts.found}/{counts.total} found</summary><div className="mt-2"><QuickMatchResult match={match}/></div></details>}
        <button type="button" onClick={openQuick} disabled={!evidence.trim()||loading||importing||jd.trim().length<20} className="w-full rounded-xl bg-cyan-700 text-white font-semibold py-3 text-sm disabled:opacity-50">Quick Resume</button>
        <p className="text-xs text-zinc-600">Get a draft based on your experience. Add missing job skills only if they apply to you.</p>
        <h3 className="border-t pt-3 font-semibold text-sm">Advanced tailoring</h3>

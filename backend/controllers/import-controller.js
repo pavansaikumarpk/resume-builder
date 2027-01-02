@@ -138,28 +138,43 @@ const parseResumeWithAI = async (sourceLines, userId) => {
   return { resume, unmatchedLineCount: null };
 };
 
-const importResume = async (req, res) => {
+const importResume = (req, res) => handleImport(req, res, null);
+const importText = (req, res) => {
+  const text = req.body?.text;
+  if (typeof text !== 'string' || text.trim().length < 40 || text.length > MAX_EXTRACTED_CHARS)
+    return res.status(400).json({message: 'Provide 40 to 100,000 characters of resume text.'});
+  return handleImport(req, res, text);
+};
+async function handleImport(req, res, text) {
+  const parser = text === null ? 'pdfjs-layout' : 'text';
   let filePath = null;
   const requestId = crypto.randomUUID();
   let stage = 'validation';
   try {
-    if (!req.file?.path) return res.status(400).json({
-      code: 'PDF_FILE_REQUIRED', message: 'Choose a PDF file to import.', requestId
-    });
-    filePath = req.file.path;
-    const stat = await fs.promises.stat(filePath);
-    if (stat.size > MAX_PDF_BYTES) return res.status(413).json({
-      code: 'PDF_TOO_LARGE', message: 'The PDF exceeds the 5 MB import limit.', requestId
-    });
-    const signature = Buffer.alloc(5);
-    const handle = await fs.promises.open(filePath, 'r');
-    try { await handle.read(signature, 0, 5, 0); } finally { await handle.close(); }
-    if (signature.toString('ascii') !== '%PDF-') return res.status(415).json({
-      code: 'INVALID_PDF_SIGNATURE', message: 'The uploaded file is not a valid PDF.', requestId
-    });
+    let sourceLines;
+    if (text !== null) {
+      sourceLines = text.split(/\r?\n/).map((line,i) => ({
+        page: 1, line: i+1, text: line.trim()
+      })).filter(row => row.text);
+    } else {
+      if (!req.file?.path) return res.status(400).json({
+        code: 'PDF_FILE_REQUIRED', message: 'Choose a PDF file to import.', requestId
+      });
+      filePath = req.file.path;
+      const stat = await fs.promises.stat(filePath);
+      if (stat.size > MAX_PDF_BYTES) return res.status(413).json({
+        code: 'PDF_TOO_LARGE', message: 'The PDF exceeds the 5 MB import limit.', requestId
+      });
+      const signature = Buffer.alloc(5);
+      const handle = await fs.promises.open(filePath, 'r');
+      try { await handle.read(signature, 0, 5, 0); } finally { await handle.close(); }
+      if (signature.toString('ascii') !== '%PDF-') return res.status(415).json({
+        code: 'INVALID_PDF_SIGNATURE', message: 'The uploaded file is not a valid PDF.', requestId
+      });
 
-    stage = 'pdf_layout_extraction';
-    const sourceLines = await extractPdfLayout(filePath);
+      stage = 'pdf_layout_extraction';
+      sourceLines = await extractPdfLayout(filePath);
+    }
     const extractedText = sourceLines.map((entry) => entry.text).join('\n').trim();
     if (extractedText.length < 40) return res.status(422).json({
       code: 'PDF_TEXT_NOT_FOUND',
@@ -181,13 +196,13 @@ const importResume = async (req, res) => {
       const fallbackData=structureFromSource(sourceLines);
       fallbackData.importedText=extractedText;
       fallbackData.importSource={
-        parser:'pdfjs-layout+local',parsedAt:new Date().toISOString(),
+        parser:parser + '+local',parsedAt:new Date().toISOString(),
         sourceCharacters:extractedText.length,sourceLineCount:sourceLines.length,
         unmatchedLineCount:null,structured:false,ocrUsed:false
       };
       return res.status(200).json({
         resumeData:fallbackData,requestId,
-        warning:'Imported using basic formatting because AI was unavailable. Review the editable sections and compare with the original PDF before exporting.'
+        warning:'Imported using basic formatting because AI was unavailable. Review the editable sections and compare with the original before exporting.'
       });
     }
     const resume = result.resume;
@@ -200,7 +215,7 @@ const importResume = async (req, res) => {
 
     resume.importedText = extractedText;
     resume.importSource = {
-      parser: 'pdfjs-layout+llm', parsedAt: new Date().toISOString(),
+      parser: parser + '+llm', parsedAt: new Date().toISOString(),
       sourceCharacters: extractedText.length, sourceLineCount: sourceLines.length,
       unmatchedLineCount: null, reconciliation: 'source-retained-for-review', structured: true, ocrUsed: false
     };
@@ -230,5 +245,5 @@ const importResume = async (req, res) => {
   }
 };
 
-module.exports = { importResume, parseWithGroq, parseResumeWithAI };
+module.exports = { importResume, importText, parseWithGroq, parseResumeWithAI };
 

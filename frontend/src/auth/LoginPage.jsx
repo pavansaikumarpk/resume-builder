@@ -8,7 +8,7 @@ import { Mail, Lock, Loader2, ArrowRight } from 'lucide-react';
 
 const AuthInput = ({ label, icon: Icon, type, value, onChange }) => (
   <div className="relative group w-full mb-4">
-    <Icon className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-500 transition-colors z-10" size={18} />
+    <Icon className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600 group-focus-within:text-indigo-500 transition-colors z-10" size={18} />
     <input
       type={type}
       id={'login-' + type}
@@ -21,7 +21,7 @@ const AuthInput = ({ label, icon: Icon, type, value, onChange }) => (
       className="w-full bg-white border border-slate-200 rounded-xl pt-6 pb-2 pl-11 pr-4 text-base sm:text-sm font-medium text-slate-800 outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 transition-all peer shadow-sm"
       placeholder=" "
     />
-    <label htmlFor={'login-' + type} className="absolute left-11 text-slate-400 text-[10px] font-bold uppercase tracking-wider transition-all duration-200 ease-in-out pointer-events-none peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-placeholder-shown:normal-case peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-focus:top-3 peer-focus:-translate-y-0 peer-focus:text-[10px] peer-focus:font-bold peer-focus:uppercase peer-focus:text-indigo-600 top-3 -translate-y-0">
+    <label htmlFor={'login-' + type} className="absolute left-11 text-slate-600 text-[10px] font-bold uppercase tracking-wider transition-all duration-200 ease-in-out pointer-events-none peer-placeholder-shown:text-sm peer-placeholder-shown:font-normal peer-placeholder-shown:normal-case peer-placeholder-shown:top-1/2 peer-placeholder-shown:-translate-y-1/2 peer-focus:top-3 peer-focus:-translate-y-0 peer-focus:text-[10px] peer-focus:font-bold peer-focus:uppercase peer-focus:text-indigo-600 top-3 -translate-y-0">
       {label}
     </label>
   </div>
@@ -81,7 +81,7 @@ export const LoginPage = () => {
 
       <div className="flex items-center gap-4 mb-6">
         <div className="h-px bg-slate-200 flex-1"></div>
-        <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Or sign in with email</span>
+        <span className="text-xs font-bold text-slate-600 uppercase tracking-widest">Or sign in with email</span>
         <div className="h-px bg-slate-200 flex-1"></div>
       </div>
 

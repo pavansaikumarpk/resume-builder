@@ -1,3 +1,4 @@
+import { keepGuest, discardGuest } from '../utils/guestTransfer';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, ShieldCheck } from 'lucide-react';
@@ -7,6 +8,12 @@ import { QuickMatchResult } from '../components/QuickMatchResult';
 import FeedbackPanel from '../components/FeedbackPanel';
 
 export default function GuestCheck() {
+  const [keep, setKeep] = useState(false);
+  React.useEffect(() => { discardGuest(); }, []);
+  function continueCheck() {
+    discardGuest();
+    if (keep && resume.trim().length >= 40) keepGuest(resume, jd);
+  }
   const [resume, setResume] = useState(''),
     [jd, setJD] = useState(''),
     [result, setResult] = useState(null);
@@ -146,6 +153,8 @@ export default function GuestCheck() {
               disabled={busy}
               onClick={() => {
                 setError('');
+                setKeep(false);
+                discardGuest();
                 setResume('');
                 setJD('');
                 setResult(null);
@@ -220,12 +229,21 @@ export default function GuestCheck() {
                 Create an account to import your resume, review AI-generated improvements, edit the
                 result and export a PDF. Your pasted text is not automatically transferred.
               </p>
-              <Link
+              {resume.trim().length >= 40 && (
+                <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+                  <input type="checkbox" checked={keep} className="mt-1"
+                    onChange={event => setKeep(event.target.checked)} />
+                  Keep my resume text and job description in this tab for 10 minutes.
+                  Refreshing clears them. Upload requires confirmation on the dashboard.
+                </label>
+              )}
+              <Link onClick={continueCheck}
                 to="/signup"
                 className="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white"
               >
                 Tailor my resume <ArrowRight size={16} />
               </Link>
+              <Link to="/login" onClick={continueCheck} className="ml-4 text-sm font-semibold text-blue-700">Sign in</Link>
             </div>
           </section>
         )}

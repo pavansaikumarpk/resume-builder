@@ -109,9 +109,20 @@ function structureFromSource(sourceLines){
   else if(kind==='summary')resume.summary=[resume.summary,lines.join(' ')].filter(Boolean).join('\n');
   else if(kind==='skills')parseSkills(resume,lines);
   else if(kind==='experience'||kind==='projects')parseEntries(resume,kind,title,records);
-  else if(kind==='education'&&lines.length<=3&&/\b(?:university|college|institute|school|academy)\b/i.test(lines[0])){
-   const degree=/^(?:bachelor|master|doctor|diploma|b\.?\s?tech|m\.?\s?tech|b\.?\s?sc|m\.?\s?sc|ph\.?d)\b/i.test(lines[1]||'')?lines[1]:'';
-   resume.education.push({institution:lines[0],degree,fieldOfStudy:'',location:'',startDate:'',endDate:'',description:lines.slice(degree?2:1)});
+  else if(kind==='education' && lines.length<=3){
+   const school=/\b(?:university|college|institute|school|academy|polytechnic)\b/i;
+   const degree=/^(?:bachelor|master|doctor|diploma|[bm]\.?\s?(?:tech|sc|ba|ca|com|eng)|ph\.?d)\b/i;
+   const reversed=degree.test(lines[0]) && school.test(lines[1]||'');
+   if(!reversed && !school.test(lines[0])){addCustom(resume,title,lines);continue;}
+   const row={institution:lines[reversed?1:0],degree:reversed?lines[0]:degree.test(lines[1]||'')?lines[1]:'',
+    fieldOfStudy:'',location:'',startDate:'',endDate:'',description:[]};
+   row.description=lines.slice(row.degree?2:1);
+   for(const field of ['institution','degree']){
+    const dates=row[field].match(/^(.+?)\s+((?:19|20)\d{2})\s*[-–—]\s*((?:19|20)\d{2}|Present)$/i);
+    if(dates && !row.startDate && !(Number(dates[3])<Number(dates[2])))
+     [row[field],row.startDate,row.endDate]=dates.slice(1);
+   }
+   resume.education.push(row);
   }else if(kind==='certifications'&&lines.every(line=>bullet.test(line))){
    resume.certifications.push(...lines.map(line=>({name:line.replace(bullet,'').trim(),issuer:'',date:''})));
   }else addCustom(resume,title,lines);
